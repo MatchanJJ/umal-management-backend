@@ -69,4 +69,5 @@ export async function ensureTerm(page: Page) {
     term = await res.json();
   }
   if (!term!.isActive) expect((await page.request.post(`/api/terms/${term!.id}/activate`)).status()).toBe(200);
+  return term!;
 }

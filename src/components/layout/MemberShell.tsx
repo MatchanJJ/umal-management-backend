@@ -33,7 +33,7 @@ function NavLinks({ onNavigate, vertical }: { onNavigate?: () => void; vertical?
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'flex h-10 items-center rounded-md px-3 text-sm font-medium transition-colors',
+              'flex h-11 items-center rounded-md px-3 text-sm font-medium transition-colors',
               active ? 'bg-[#FBE9EA] text-primary' : 'text-sidebar-foreground hover:bg-sidebar-accent',
             )}
           >
@@ -58,12 +58,12 @@ export function MemberShell({ me, title, children }: { me: MeResponse; title: st
                 <MenuIcon className="size-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="w-72 px-3 py-5">
+            <SheetContent side="left" className="w-72 px-3 pt-16 pb-5">
               <SheetTitle className="sr-only">Menu</SheetTitle>
               <NavLinks vertical onNavigate={() => setOpen(false)} />
             </SheetContent>
           </Sheet>
-          <Link href="/me/" className="flex flex-col gap-0.5 leading-tight">
+          <Link href="/me/" className="flex min-h-11 flex-col justify-center gap-0.5 leading-tight">
             <Image src="/brand/umal-logo.png" alt="UMAL home" width={381} height={120} className="h-7 w-auto" />
             <span className="hidden text-[11px] font-medium text-muted-foreground sm:block">University of Mindanao</span>
           </Link>

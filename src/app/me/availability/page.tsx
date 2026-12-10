@@ -86,7 +86,7 @@ function AddBlock() {
           <Input id="ua-end" type="time" step={1800} disabled={form.wholeDay} value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
         </div>
       </div>
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 w-fit items-center gap-2 text-sm">
         <Switch checked={form.wholeDay} onCheckedChange={(wholeDay) => setForm({ ...form, wholeDay })} /> Whole day
       </label>
       <div className="flex flex-wrap items-end gap-3">
