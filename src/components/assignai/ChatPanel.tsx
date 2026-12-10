@@ -67,6 +67,7 @@ export function ChatPanel({
         <BotIcon className="size-4 text-primary" aria-hidden />
         <h3 className="text-sm font-semibold">AssignAI</h3>
         <span
+          role="img"
           className={cn('ml-1 size-2 rounded-full', providerStatus === 'ok' ? 'bg-success' : providerStatus === 'degraded' ? 'bg-secondary' : 'bg-muted-foreground/40')}
           aria-label={providerStatus === 'ok' ? 'AI available' : providerStatus === 'degraded' ? 'AI unavailable' : 'AI status unknown'}
         />

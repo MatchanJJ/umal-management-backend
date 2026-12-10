@@ -35,10 +35,11 @@ export function ShiftsEditor({ value, onChange, allowModes = ['single', 'daily',
     <div className="space-y-4">
       {allowModes.length > 1 && (
         <Tabs value={value.mode} onValueChange={(m) => set('mode', m as ShiftsValue['mode'])}>
+          {/* Mode picker: switches the fields below, so there is no tab panel for aria-controls. */}
           <TabsList>
-            {allowModes.includes('single') && <TabsTrigger value="single">Single block</TabsTrigger>}
-            {allowModes.includes('daily') && <TabsTrigger value="daily">Daily block</TabsTrigger>}
-            {allowModes.includes('custom') && <TabsTrigger value="custom">Custom shifts</TabsTrigger>}
+            {allowModes.includes('single') && <TabsTrigger value="single" aria-controls={undefined}>Single block</TabsTrigger>}
+            {allowModes.includes('daily') && <TabsTrigger value="daily" aria-controls={undefined}>Daily block</TabsTrigger>}
+            {allowModes.includes('custom') && <TabsTrigger value="custom" aria-controls={undefined}>Custom shifts</TabsTrigger>}
           </TabsList>
         </Tabs>
       )}

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAiHealth, useDashboard, useEvents, usePendingAccessCount } from '@/lib/api';
 import { shiftWhen } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { manilaNow } from '../../../shared/time';
 
 function NeedsStaff() {
@@ -21,19 +22,21 @@ function NeedsStaff() {
 }
 
 function Tile({ label, value, sub, href }: { label: string; value: React.ReactNode; sub?: string; href?: string }) {
-  const body = (
-    <>
-      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+  // A <dl> may only hold <div> groups, so the label is the link and its ::after stretches over the whole card.
+  return (
+    <div className={cn('relative rounded-lg border p-4', href && 'transition-colors hover:bg-muted/50 has-focus-visible:ring-2 has-focus-visible:ring-ring')}>
+      <dt className="text-[13px] text-muted-foreground">
+        {href ? (
+          <Link href={href} className="outline-none after:absolute after:inset-0 after:rounded-lg">
+            {label}
+          </Link>
+        ) : (
+          label
+        )}
+      </dt>
       <dd className="mt-1 text-2xl font-semibold tabular-nums">{value}</dd>
       {sub && <dd className="text-[13px] text-muted-foreground">{sub}</dd>}
-    </>
-  );
-  return href ? (
-    <Link href={href} className="rounded-lg border p-4 transition-colors hover:bg-muted/50">
-      {body}
-    </Link>
-  ) : (
-    <div className="rounded-lg border p-4">{body}</div>
+    </div>
   );
 }
 

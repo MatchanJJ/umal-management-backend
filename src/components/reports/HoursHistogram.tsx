@@ -69,6 +69,7 @@ export function HoursHistogram({ hours }: { hours: number[] }) {
                 {/* Hit target is the whole column, not just the bar; pt-8 keeps headroom for the tooltip. */}
                 <div
                   tabIndex={0}
+                  role="img"
                   aria-label={`${b.label}: ${members(b.count)}`}
                   onMouseEnter={() => setActive(i)}
                   onMouseLeave={() => setActive(null)}
