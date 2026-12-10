@@ -48,7 +48,8 @@ export const testLogin = new Hono<AppEnv>().post('/login', async (c, next) => {
       `UPDATE members SET first_name = COALESCE(first_name, ?2), last_name = COALESCE(last_name, 'Tester'), gender = COALESCE(gender, 'F'),
          college_id = COALESCE(college_id, (SELECT id FROM colleges WHERE code = 'CCE')), year_level = COALESCE(year_level, 2),
          batch_year = COALESCE(batch_year, 2024), height_cm = COALESCE(height_cm, 160), tshirt_size = COALESCE(tshirt_size, 'M'),
-         student_number = COALESCE(student_number, ?3), onboarded_at = COALESCE(onboarded_at, ?4), updated_at = ?4
+         student_number = COALESCE(student_number, ?3), onboarded_at = COALESCE(onboarded_at, ?4),
+         privacy_ack_at = COALESCE(privacy_ack_at, ?4), updated_at = ?4
        WHERE lower(email) = lower(?1)`,
     ).bind(email, firstName ?? 'E2E', studentNumberFromEmail(email), now),
     D.prepare(

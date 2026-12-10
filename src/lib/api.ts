@@ -152,6 +152,14 @@ export function useOnboard() {
   });
 }
 
+export function usePrivacyAck() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => unwrap<{ ok: true }>(await client.api.me['privacy-ack'].$post()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
+  });
+}
+
 export function useUpdateProfile() {
   const qc = useQueryClient();
   return useMutation({

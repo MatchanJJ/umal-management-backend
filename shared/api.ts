@@ -34,6 +34,8 @@ export type MeResponse = {
   /** When rejected: earliest time a new sign-in reopens the request (FR-6). */
   accessRerequestAt: string | null;
   onboarded: boolean;
+  /** Privacy notice acknowledged (RA 10173); the gate shows it before onboarding and to existing users once. */
+  privacyAcked: boolean;
   member: MemberDTO | null;
   activeTerm: TermDTO | null;
   scheduleSubmitted: boolean;

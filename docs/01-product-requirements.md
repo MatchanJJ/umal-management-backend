@@ -72,6 +72,7 @@ UMAL has no officer layer; there are only these two roles. Only users with the *
 - **FR-2** A first-time sign-in by an unknown email creates a **pending access request**, and the user sees a "Pending approval" screen.
 - **FR-3** Advisers approve or reject requests and assign the role on approval. They can also **pre-approve emails in bulk** by pasting a list or uploading a CSV.
 - **FR-4** Sign-in is restricted to `@umindanao.edu.ph` Google accounts by default (setting `auth.allowedEmailDomain`). Advisers can change it. The bootstrap adviser email is always allowed.
+- **FR-5a** Before onboarding, every approved user acknowledges a **privacy notice** (Data Privacy Act, RA 10173): what is collected, why, who sees it, how long it is kept, and their rights. Users who onboarded before the notice existed see it once at their next sign-in. The acknowledgement time is stored, and the API refuses onboarding without it.
 - **FR-5** Approved members complete **onboarding** before they can use the app:
   - first and last name, student number
   - college, course, year level

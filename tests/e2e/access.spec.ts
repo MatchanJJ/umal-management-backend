@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { email, ensureTerm, signInAs, userPage } from './helpers';
+import { acceptPrivacy, email, ensureTerm, signInAs, userPage } from './helpers';
 
 // App Flow §1–§2: new sign-ins wait in the access queue; advisers approve, reject or bulk pre-approve.
 test.beforeEach(async ({ page }) => {
@@ -23,9 +23,9 @@ test('pending_user_is_approved_and_lands_on_onboarding', async ({ page, browser 
   await page.getByRole('tab', { name: 'Approved' }).click();
   await expect(page.getByRole('row').filter({ hasText: who })).toBeVisible();
 
-  // The waiting user moves on to onboarding without signing in again.
+  // The waiting user moves on (privacy notice, then onboarding) without signing in again.
   await waiting.goto('/');
-  await expect(waiting).toHaveURL(/\/onboarding\/$/);
+  await acceptPrivacy(waiting);
 });
 
 test('rejected_user_sees_the_rejected_screen', async ({ page, browser }) => {
@@ -58,10 +58,10 @@ test('bulk_preapprove_counts_valid_and_invalid_then_skips_the_queue', async ({ p
   await page.getByRole('button', { name: 'Pre-approve' }).click();
   await expect(page.getByText(/Pre-approved 2/)).toBeVisible();
 
-  // A pre-approved person signing in goes straight to onboarding.
+  // A pre-approved person signing in skips the queue: privacy notice, then onboarding.
   const newcomer = await userPage(browser, a, { access: 'pending', onboarded: false });
   await newcomer.goto('/');
-  await expect(newcomer).toHaveURL(/\/onboarding\/$/);
+  await acceptPrivacy(newcomer);
 });
 
 test('member_cannot_open_adviser_pages', async ({ browser }) => {

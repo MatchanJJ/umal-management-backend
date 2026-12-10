@@ -44,6 +44,7 @@ export const requireApproved = createMiddleware<AppEnv>(async (c, next) => {
     status: m.status,
     email: m.email,
     onboarded: m.onboardedAt !== null,
+    privacyAcked: m.privacyAckAt !== null,
   } satisfies MemberCtx);
   await next();
 });

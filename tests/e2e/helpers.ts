@@ -31,6 +31,14 @@ export async function userPage(browser: Browser, address: string, opts: LoginOpt
   return page;
 }
 
+/** A first sign-in lands on the privacy notice; acknowledge it and wait for onboarding. */
+export async function acceptPrivacy(page: Page) {
+  await expect(page).toHaveURL(/\/privacy\/$/);
+  await page.getByLabel(/I have read this notice/).check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/\/onboarding\/$/);
+}
+
 /** Creates an event over the API (as the page's adviser) and optionally publishes it; returns the event with shifts. */
 export async function apiEvent(page: Page, body: object, publish = true) {
   const res = await page.request.post('/api/events', { data: body });

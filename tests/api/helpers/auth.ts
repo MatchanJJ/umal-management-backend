@@ -19,6 +19,8 @@ export type SignInOpts = {
   role?: Role;
   access?: 'approved' | 'pending' | 'rejected';
   onboarded?: boolean;
+  /** Privacy notice acknowledged (default true, so onboarding tests can post the profile). */
+  privacyAck?: boolean;
   status?: 'active' | 'inactive';
   email?: string;
 };
@@ -28,7 +30,7 @@ export type SignInOpts = {
  * Goes through the real sign-in hooks (user.create.after → resolveAccess).
  */
 export async function signIn(env: Env, opts: SignInOpts = {}) {
-  const { role = 'member', access = 'approved', onboarded = true, status = 'active' } = opts;
+  const { role = 'member', access = 'approved', onboarded = true, privacyAck = true, status = 'active' } = opts;
   const email = opts.email ?? `t${++seq}-${role}-${access}@umindanao.edu.ph`;
   const now = new Date().toISOString();
   if (access !== 'pending') {
@@ -41,8 +43,8 @@ export async function signIn(env: Env, opts: SignInOpts = {}) {
   const test = await testHelpers(env);
   const user = await test.saveUser(test.createUser({ email }));
   if (access === 'approved') {
-    await env.DB.prepare(`UPDATE members SET onboarded_at = ?1, status = ?2 WHERE email = ?3`)
-      .bind(onboarded ? now : null, status, email)
+    await env.DB.prepare(`UPDATE members SET onboarded_at = ?1, privacy_ack_at = ?4, status = ?2 WHERE email = ?3`)
+      .bind(onboarded ? now : null, status, email, privacyAck ? now : null)
       .run();
   }
   const { headers } = await test.login({ userId: user.id });

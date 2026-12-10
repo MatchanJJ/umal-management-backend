@@ -17,6 +17,7 @@ flowchart TD
   B -- 401 no session --> L[/login/]
   B -- accessStatus=pending --> P[/access/pending/]
   B -- accessStatus=rejected --> R[/access/rejected/]
+  B -- approved, privacy notice not acknowledged --> V[/privacy/]
   B -- approved, not onboarded --> O[/onboarding/]
   B -- onboarded --> C{role}
   C -- member --> M[/me/ — Member home]
@@ -34,6 +35,7 @@ flowchart TD
 | `/login` | public | UMAL brand panel + "Continue with Google" |
 | `/access/pending` | pending | "Your request was sent to UMAL advisers." Shows email, sign out |
 | `/access/rejected` | rejected | Message + earliest re-request date |
+| `/privacy` | approved, notice not acknowledged | Privacy notice (RA 10173) + "I agree" checkbox. Shown before onboarding, and once to anyone onboarded before it existed |
 | `/onboarding` | approved, not onboarded | 2-step form: Personal → Academic. Then redirect to `/me/schedule` |
 | `/me` | member | Upcoming shifts, term stats (hours served, shifts, attendance), schedule status, published events |
 | `/me/schedule` | member | Weekly class grid editor for the active term + Submit |

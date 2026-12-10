@@ -26,6 +26,7 @@ export type MemberCtx = {
   status: 'active' | 'inactive';
   email: string;
   onboarded: boolean;
+  privacyAcked: boolean;
 };
 
 /** The signed-in Better Auth user, set by `requireSession`. */

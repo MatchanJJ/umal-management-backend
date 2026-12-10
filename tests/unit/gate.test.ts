@@ -12,6 +12,7 @@ function me(over: Partial<MeResponse> & { role?: 'member' | 'adviser' } = {}): M
       accessStatus: 'approved',
       accessRerequestAt: null,
       onboarded: true,
+      privacyAcked: true,
       member: { id: 1, email: 'a@umindanao.edu.ph', role, status: 'active' } as MeResponse['member'],
       activeTerm: null,
       scheduleSubmitted: true,
@@ -26,7 +27,9 @@ describe('homeFor', () => {
     ['no session', { kind: 'signed_out' }, '/login/'],
     ['pending', me({ accessStatus: 'pending', member: null, onboarded: false }), '/access/pending/'],
     ['rejected', me({ accessStatus: 'rejected', member: null, onboarded: false }), '/access/rejected/'],
+    ['approved, notice not acknowledged', me({ onboarded: false, privacyAcked: false }), '/privacy/'],
     ['approved, not onboarded', me({ onboarded: false }), '/onboarding/'],
+    ['onboarded before the notice existed', me({ privacyAcked: false }), '/privacy/'],
     ['member', me(), '/me/'],
     ['adviser', me({ role: 'adviser' }), '/dashboard/'],
   ])('%s → %s', (_label, state, route) => {
@@ -62,6 +65,10 @@ describe('gateDecision', () => {
     ['login page, adviser → dashboard', me({ role: 'adviser' }), 'signed_out', { kind: 'redirect', to: '/dashboard/' }],
     ['onboarding page, not onboarded', me({ onboarded: false }), 'onboarding', { kind: 'render' }],
     ['onboarding page, onboarded → home', me(), 'onboarding', { kind: 'redirect', to: '/me/' }],
+    ['privacy page, not acknowledged', me({ onboarded: false, privacyAcked: false }), 'privacy', { kind: 'render' }],
+    ['onboarding page, not acknowledged → privacy', me({ onboarded: false, privacyAcked: false }), 'onboarding', { kind: 'redirect', to: '/privacy/' }],
+    ['adviser page, existing adviser not acknowledged → privacy', me({ role: 'adviser', privacyAcked: false }), 'adviser', { kind: 'redirect', to: '/privacy/' }],
+    ['privacy page, acknowledged → onboarding', me({ onboarded: false }), 'privacy', { kind: 'redirect', to: '/onboarding/' }],
     ['router page (/), adviser → dashboard', me({ role: 'adviser' }), 'route', { kind: 'redirect', to: '/dashboard/' }],
   ];
   it.each(cases)('%s', (_label, state, req, expected) => {
