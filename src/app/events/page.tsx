@@ -7,7 +7,7 @@ import { EventList } from '@/components/events/EventList';
 import { AppGate } from '@/components/layout/AppGate';
 import { AppShell } from '@/components/layout/MemberShell';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useEvents } from '@/lib/api';
 import type { EventDTO } from '../../../shared/events';
 
@@ -15,9 +15,8 @@ function Events({ adviser }: { adviser: boolean }) {
   const [status, setStatus] = useState<EventDTO['status'] | 'all'>('all');
   const { data, isLoading } = useEvents(status === 'all' ? undefined : status);
   return (
-    <div className="space-y-4">
+    <Tabs value={status} onValueChange={(v) => setStatus(v as typeof status)} className="gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={status} onValueChange={(v) => setStatus(v as typeof status)}>
           <TabsList>
             <TabsTrigger value="all">All</TabsTrigger>
             {adviser && <TabsTrigger value="draft">Draft</TabsTrigger>}
@@ -25,7 +24,6 @@ function Events({ adviser }: { adviser: boolean }) {
             <TabsTrigger value="completed">Completed</TabsTrigger>
             {adviser && <TabsTrigger value="cancelled">Cancelled</TabsTrigger>}
           </TabsList>
-        </Tabs>
         {adviser && (
           <Button asChild>
             <Link href="/events/new/">
@@ -34,8 +32,10 @@ function Events({ adviser }: { adviser: boolean }) {
           </Button>
         )}
       </div>
-      <EventList events={data?.items} loading={isLoading} />
-    </div>
+      <TabsContent value={status}>
+        <EventList events={data?.items} loading={isLoading} />
+      </TabsContent>
+    </Tabs>
   );
 }
 

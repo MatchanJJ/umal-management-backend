@@ -28,14 +28,13 @@ export function WeekGrid({ entries, onRemove }: { entries: GridEntry[]; onRemove
     <div
       className="grid overflow-x-auto rounded-lg border text-xs"
       style={{ gridTemplateColumns: `3.5rem repeat(${DAYS}, minmax(6rem, 1fr))`, gridTemplateRows: `2rem repeat(${SLOTS}, 1.25rem)` }}
-      role="grid"
+      role="group"
       aria-label="Weekly class schedule"
     >
       <div className="sticky top-0 border-b bg-sidebar" style={{ gridRow: 1, gridColumn: 1 }} />
       {DAY_NAMES.slice(0, DAYS).map((d, i) => (
         <div
           key={d}
-          role="columnheader"
           className="flex items-center justify-center border-b border-l bg-sidebar font-semibold tracking-[0.04em] text-muted-foreground uppercase"
           style={{ gridRow: 1, gridColumn: i + 2 }}
         >

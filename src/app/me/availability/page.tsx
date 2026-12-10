@@ -49,9 +49,10 @@ function AddBlock() {
   return (
     <form noValidate onSubmit={submit} className="space-y-4 rounded-lg border p-4">
       <Tabs value={kind} onValueChange={(v) => setKind(v as 'weekly' | 'date')}>
+        {/* Mode picker: switches fields inside this form, so there is no tab panel for aria-controls. */}
         <TabsList>
-          <TabsTrigger value="weekly">Every week</TabsTrigger>
-          <TabsTrigger value="date">Specific date</TabsTrigger>
+          <TabsTrigger value="weekly" aria-controls={undefined}>Every week</TabsTrigger>
+          <TabsTrigger value="date" aria-controls={undefined}>Specific date</TabsTrigger>
         </TabsList>
       </Tabs>
       <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
