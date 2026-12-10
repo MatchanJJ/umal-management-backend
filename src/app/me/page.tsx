@@ -71,7 +71,7 @@ function Home({ me }: { me: MeResponse }) {
           <ul className="divide-y rounded-lg border">
             {data.upcoming.map((a) => (
               <li key={a.assignmentId} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                   <p className="truncate font-semibold">
                     {a.eventTitle} <span className="font-normal text-muted-foreground">· {a.shiftLabel}</span>
                   </p>

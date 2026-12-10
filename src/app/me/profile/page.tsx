@@ -42,7 +42,7 @@ function ProfileForm({ me }: { me: MeResponse }) {
       )}
     >
       <p className="text-sm text-muted-foreground">
-        Signed in as <span className="font-medium text-foreground">{m.email}</span>
+        Signed in as <span className="font-medium break-all text-foreground">{m.email}</span>
         {m.studentNumber && <> · Student no. <span className="font-medium text-foreground tabular-nums">{m.studentNumber}</span></>}. Ask
         an adviser to change your email or role.
       </p>
