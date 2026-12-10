@@ -156,3 +156,39 @@ describe('GET /api/catalog', () => {
     expect(body.colleges.find((c) => c.code === 'CCE')?.courses.map((c) => c.code)).toEqual(['BLIS', 'BMMA', 'BSCS', 'BSEMC-GD', 'BSIT']); // seeded catalog (migration 0003)
   });
 });
+
+// RA 10173: consent before collection; existing members see the notice once.
+describe('privacy notice', () => {
+  const ackAt = (id: number) => env.DB.prepare('SELECT privacy_ack_at AS at FROM members WHERE id = ?1').bind(id).first<{ at: string | null }>();
+
+  it('onboarding_without_acknowledgement_is_refused', async () => {
+    const u = await signIn(env, { onboarded: false, privacyAck: false, email: umEmail() });
+    const res = await send('POST', '/me/onboarding', profile(), u.headers);
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('PRIVACY_ACK_REQUIRED');
+    const row = await env.DB.prepare('SELECT onboarded_at, first_name FROM members WHERE id = ?1').bind(u.memberId).first();
+    expect(row).toMatchObject({ onboarded_at: null, first_name: null });
+  });
+
+  it('acknowledging_unlocks_onboarding_and_shows_in_me', async () => {
+    const u = await signIn(env, { onboarded: false, privacyAck: false, email: umEmail() });
+    expect(((await (await SELF.fetch('http://x/api/me', { headers: u.headers })).json()) as { privacyAcked: boolean }).privacyAcked).toBe(false);
+    expect((await send('POST', '/me/privacy-ack', {}, u.headers)).status).toBe(200);
+    expect(((await (await SELF.fetch('http://x/api/me', { headers: u.headers })).json()) as { privacyAcked: boolean }).privacyAcked).toBe(true);
+    expect((await send('POST', '/me/onboarding', profile(), u.headers)).status).toBe(200);
+  });
+
+  it('acknowledging_again_keeps_the_first_time', async () => {
+    const u = await signIn(env, { privacyAck: false });
+    await send('POST', '/me/privacy-ack', {}, u.headers);
+    const first = (await ackAt(u.memberId!))!.at;
+    expect(first).toEqual(expect.any(String));
+    await send('POST', '/me/privacy-ack', {}, u.headers);
+    expect((await ackAt(u.memberId!))!.at).toBe(first);
+  });
+
+  it('pending_user_cannot_acknowledge', async () => {
+    const u = await signIn(env, { access: 'pending' });
+    expect((await send('POST', '/me/privacy-ack', {}, u.headers)).status).toBe(403);
+  });
+});

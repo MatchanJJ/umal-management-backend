@@ -124,6 +124,7 @@ CREATE TABLE members (
   height_cm       INTEGER CHECK (height_cm BETWEEN 100 AND 230),
   tshirt_size     TEXT CHECK (tshirt_size IN ('XS','S','M','L','XL','2XL','3XL')),
   onboarded_at    TEXT,                          -- NULL until onboarding complete
+  privacy_ack_at  TEXT,                          -- privacy notice acknowledged (RA 10173); onboarding is refused until set
   created_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
 );

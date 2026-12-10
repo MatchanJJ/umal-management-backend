@@ -1,4 +1,4 @@
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import type { MeResponse, MemberDTO, TermDTO } from '../../shared/api';
 import { OnboardingInput, ProfileInput, studentNumberFromEmail } from '../../shared/profile';
@@ -70,15 +70,28 @@ export const me = new Hono<AppEnv>().get('/', async (c) => {
     accessStatus,
     accessRerequestAt: accessStatus === 'rejected' ? rerequestAt(request?.decidedAt ?? null) : null,
     onboarded: !!member?.onboardedAt,
+    privacyAcked: !!member?.privacyAckAt,
     member: member ? toMemberDTO(member) : null,
     activeTerm: activeTerm ? toTermDTO(activeTerm) : null,
     scheduleSubmitted,
   };
   return c.json(body);
 })
-  .post('/onboarding', requireSession, requireApproved, validate('json', OnboardingInput), async (c) =>
-    saveProfile(c, c.req.valid('json'), true),
-  )
+  // Privacy notice acknowledgement (RA 10173). Idempotent: the first acknowledgement time is kept.
+  .post('/privacy-ack', requireSession, requireApproved, async (c) => {
+    const actor = c.get('member')!;
+    const now = new Date().toISOString();
+    await getDb(c.env)
+      .update(schema.members)
+      .set({ privacyAckAt: sql`COALESCE(${schema.members.privacyAckAt}, ${now})`, updatedAt: now })
+      .where(eq(schema.members.id, actor.id));
+    return c.json({ ok: true });
+  })
+  .post('/onboarding', requireSession, requireApproved, validate('json', OnboardingInput), async (c) => {
+    // Consent comes before collection: no profile data is stored until the notice is acknowledged.
+    if (!c.get('member')!.privacyAcked) return apiError(c, 409, 'PRIVACY_ACK_REQUIRED', 'Acknowledge the privacy notice first');
+    return saveProfile(c, c.req.valid('json'), true);
+  })
   .patch('/profile', ...requireMember, validate('json', ProfileInput), async (c) => saveProfile(c, c.req.valid('json'), false))
   .route('/schedule', schedule)
   .route('/unavailability', unavailability)

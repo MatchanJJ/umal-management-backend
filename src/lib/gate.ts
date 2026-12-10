@@ -5,21 +5,24 @@ import type { MeState } from './api';
  * What a page needs before it renders:
  * - `signed_out`: login screen
  * - `pending` / `rejected`: the access status screens
+ * - `privacy`: approved but hasn't acknowledged the privacy notice
  * - `onboarding`: approved but not yet onboarded
  * - `onboarded`: any onboarded role; `member` / `adviser`: that role only (other roles get a 403 page)
  * - `route`: never renders; sends everyone to their home (used by `/`)
  */
-export type GateRequirement = 'signed_out' | 'pending' | 'rejected' | 'onboarding' | 'onboarded' | 'member' | 'adviser' | 'route';
+export type GateRequirement = 'signed_out' | 'pending' | 'rejected' | 'privacy' | 'onboarding' | 'onboarded' | 'member' | 'adviser' | 'route';
 
 export type GateDecision = { kind: 'render' } | { kind: 'redirect'; to: string } | { kind: 'forbidden' };
 
-type GateState = 'signed_out' | 'pending' | 'rejected' | 'onboarding' | 'member' | 'adviser';
+type GateState = 'signed_out' | 'pending' | 'rejected' | 'privacy' | 'onboarding' | 'member' | 'adviser';
 
 function stateOf(s: MeState): GateState {
   if (s.kind === 'signed_out') return 'signed_out';
   const { me } = s;
   if (me.accessStatus === 'rejected') return 'rejected';
   if (me.accessStatus !== 'approved' || !me.member) return 'pending';
+  // Before onboarding (consent before collection), and once for anyone onboarded before the notice existed.
+  if (!me.privacyAcked) return 'privacy';
   if (!me.onboarded) return 'onboarding';
   return me.member.role;
 }
@@ -28,6 +31,7 @@ const HOME: Record<GateState, string> = {
   signed_out: '/login/',
   pending: '/access/pending/',
   rejected: '/access/rejected/',
+  privacy: '/privacy/',
   onboarding: '/onboarding/',
   member: '/me/',
   adviser: '/dashboard/',

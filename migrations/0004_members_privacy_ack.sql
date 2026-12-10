@@ -1,0 +1,1 @@
+ALTER TABLE `members` ADD `privacy_ack_at` text;

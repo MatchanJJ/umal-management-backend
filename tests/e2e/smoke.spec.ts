@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { manilaNow } from '../../shared/time';
-import { BASE, runId, signInAs } from './helpers';
+import { acceptPrivacy, BASE, runId, signInAs } from './helpers';
 
 // TRD §11 smoke: login → onboarding → schedule → adviser creates event → AssignAI → approve → attendance → fairness.
 // Attendance needs an ended shift and assignments need one that hasn't ended, so the event's only shift ends ~2 min
@@ -36,13 +36,13 @@ test('smoke_full_flow', async ({ page, browser }) => {
   await signInAs(page, `e2e.smoke.adviser.x${runId}@umindanao.edu.ph`, 'adviser', 'Adviser');
   await activateTodayTerm(page);
 
-  // ── Member: first sign-in → onboarding → schedule.
+  // ── Member: first sign-in → privacy notice → onboarding → schedule.
   const memberCtx = await browser.newContext({ baseURL: BASE });
   const member = await memberCtx.newPage();
   const login = await member.request.post('/api/test/login', { data: { email: memberEmail, role: 'member', onboarded: false } });
   expect(login.status(), await login.text()).toBe(200);
   await member.goto('/');
-  await expect(member).toHaveURL(/\/onboarding\/$/);
+  await acceptPrivacy(member);
   await member.getByLabel('First name').fill(first);
   await member.getByLabel('Last name').fill('Member');
   await pick(member, 'Gender', 'Female');

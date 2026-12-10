@@ -123,6 +123,8 @@ export const members = sqliteTable(
     heightCm: integer('height_cm'),
     tshirtSize: text('tshirt_size', { enum: TSHIRT_SIZES }),
     onboardedAt: text('onboarded_at'),
+    /** When the member acknowledged the privacy notice (RA 10173). Null = must see it before using the app. */
+    privacyAckAt: text('privacy_ack_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
