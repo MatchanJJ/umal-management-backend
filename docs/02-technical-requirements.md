@@ -157,7 +157,7 @@ Two roles only: `member` and `adviser` (UMAL has no officers).
 | `GET /api/access-requests?status` | adviser | Queue |
 | `POST /api/access-requests/bulk` | adviser | Pre-approve `{ emails[], role }` |
 | `POST /api/access-requests/:id/approve` `{ role }` · `/reject` `{ note? }` | adviser | Decide |
-| `GET /api/members?search&college&role&status` · `GET /api/members/:id` | adviser | Directory, detail with term stats |
+| `GET /api/members?search&college&role&status` · `GET /api/members/:id` | adviser | Directory, detail with term stats. `status=due` lists inactive members deactivated over 365 days ago and not yet erased (retention, runbook §9). |
 | `PATCH /api/members/:id` `{ role?, status? }` | adviser | Role/status changes (audited, lock-out guards §5) |
 | `POST /api/members/:id/erase` `{ confirmEmail }` | adviser | Erase a member's personal data on request (RA 10173). Deactivates them, then scrubs their data in one batch; service records stay without a name. Not for advisers or yourself. |
 | `GET /api/events?status&from&to` · `POST /api/events` · `GET/PATCH /api/events/:id` · `POST /api/events/:id/cancel` | GET any, write adviser | Events with their shifts. `POST`/`PATCH` bodies carry `shifts: ShiftInput[]` (create/update/remove by id; see Schema §9 rules 2–3). Members only get published/completed. |

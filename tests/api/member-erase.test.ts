@@ -117,3 +117,28 @@ describe('POST /api/members/:id/erase', () => {
     expect((await send('PATCH', `/members/${m.id}`, adviser.headers, { status: 'active' })).status).toBe(409); // read-only now
   });
 });
+
+describe('GET /api/members?status=due', () => {
+  it('lists_inactive_members_past_retention_only', async () => {
+    const longAgo = new Date(Date.now() - 400 * 86_400_000).toISOString();
+    const recent = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    const make = async (status: string, updatedAt: string, role = 'member') => {
+      const m = await signIn(env, { role: role as 'member' });
+      await env.DB.prepare(`UPDATE members SET status = ?2, role = ?3, updated_at = ?4 WHERE id = ?1`).bind(m.memberId, status, role, updatedAt).run();
+      return m.memberId!;
+    };
+    const due = await make('inactive', longAgo);
+    const notYet = await make('inactive', recent);
+    const active = await make('active', longAgo);
+    const adviserGone = await make('inactive', longAgo, 'adviser'); // must be demoted first, so not listed
+    const erased = await richMember();
+    expect((await erase(erased.id, erased.email)).status).toBe(200);
+    await env.DB.prepare(`UPDATE members SET updated_at = ?2 WHERE id = ?1`).bind(erased.id, longAgo).run();
+
+    const res = await send('GET', '/members?status=due&pageSize=100', adviser.headers);
+    expect(res.status).toBe(200);
+    const ids = ((await res.json()) as { items: { id: number }[] }).items.map((i) => i.id);
+    expect(ids).toContain(due);
+    for (const id of [notYet, active, adviserGone, erased.id]) expect(ids).not.toContain(id);
+  });
+});
