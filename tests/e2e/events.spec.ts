@@ -46,7 +46,8 @@ test('unpublish_needs_an_empty_roster_and_cancel_cascades_to_members', async ({ 
   await expect(page.getByText('Cancelled: Typhoon signal no. 2')).toBeVisible();
   // Read-only now.
   await expect(page.getByRole('link', { name: 'Edit' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Add volunteers' })).toHaveCount(0);
+  // Disabled, not removed. A count of 0 only held while the closing dialog still hid the page (flaky on CI).
+  await expect(page.getByRole('button', { name: 'Add volunteers' })).toBeDisabled();
 
   await member.reload();
   await expect(member.getByRole('region', { name: 'Upcoming shifts' }).getByText(`Doomed ${runId}`)).toHaveCount(0);
