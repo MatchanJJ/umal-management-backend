@@ -140,13 +140,13 @@ A backup nobody has decrypted is a guess, not a backup.
 
 ## 6. Checking assignments against the hard rules
 
-Success metric G1 is **0 hard-rule violations**: nobody assigned while unavailable, double-booked, or inactive. The **Fairness report** (Reports page) shows the result for all events, with names and links. To query it directly, sign in as an adviser and open this in the same browser:
+Success metric G1 is **0 hard-rule violations**: nobody assigned while unavailable, double-booked, or inactive. The **Fairness report** (Reports page) shows the result for the selected term, with names and links. To query it directly, sign in as an adviser and open this in the same browser:
 
 ```
 https://umal-management.pages.dev/api/reports/hard-rule-audit
 ```
 
-You get JSON: `violations` (each with `assignmentId`, `eventId`, `shiftId`, `memberId` and `reasons`), `checkedEvents`, and `nextAfter`. Each request only checks 4 events, to stay under the free plan's 50-queries-per-request limit. While `nextAfter` isn't `null`, open the URL again with `?after=<nextAfter>` until it is.
+You get JSON: `violations` (each with `assignmentId`, `eventId`, `shiftId`, `memberId` and `reasons`), `checkedEvents`, and `nextAfter`. Each request only checks 4 events, to stay under the free plan's 50-queries-per-request limit. While `nextAfter` isn't `null`, open the URL again with `?after=<nextAfter>` until it is. Add `&termId=<id>` to check one term only (that's what the Fairness report does for the selected term).
 
 An empty `violations` on every page means healthy. Otherwise, open `/events/view/?id=<eventId>`, check the member's schedule and blocked time, and remove them from the shift if needed. A violation usually means a member changed their availability after being assigned. Class conflicts are soft rules and never appear here; the dashboard's "New conflicts" list shows those.
 

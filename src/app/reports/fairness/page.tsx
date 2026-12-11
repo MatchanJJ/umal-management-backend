@@ -45,9 +45,9 @@ function Kpis({ k }: { k: FairnessReport['kpis'] }) {
   );
 }
 
-/** Success metric G1: finalized assignments that break a hard rule. Covers every event, not just the selected term. */
-function HardRules() {
-  const audit = useHardRuleAudit();
+/** Success metric G1: assignments in the selected term's events that break a hard rule. */
+function HardRules({ termId }: { termId: number }) {
+  const audit = useHardRuleAudit(termId);
   if (audit.isError) return <p className="text-sm text-destructive">Couldn&apos;t check hard rules: {audit.error.message}</p>;
   if (!audit.data) return <Skeleton className="h-14" />;
   const { violations, events } = audit.data;
@@ -56,7 +56,7 @@ function HardRules() {
       <p role="status" className="flex items-center gap-2 rounded-lg border p-4 text-sm">
         <CheckCircle2Icon className="size-4 text-[#166534]" aria-hidden />
         <span>
-          <strong className="font-semibold">Hard rules: 0 violations.</strong> Every assignment across all {events} events is still valid.
+          <strong className="font-semibold">Hard rules: 0 violations.</strong> Every assignment in this term&apos;s {events} events is still valid.
         </span>
       </p>
     );
@@ -194,7 +194,7 @@ function Report() {
       ) : (
         <>
           <Kpis k={report.data.kpis} />
-          <HardRules />
+          <HardRules termId={termId!} />
           <HoursHistogram hours={report.data.members.map((m) => m.hours)} />
           <MembersTable members={report.data.members} />
         </>

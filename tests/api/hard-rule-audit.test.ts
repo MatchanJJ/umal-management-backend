@@ -128,4 +128,27 @@ describe('hard-rule audit', () => {
     const m = await signIn(env);
     await call('GET', '/reports/hard-rule-audit', undefined, m.headers, 403);
   });
+
+  it('endpoint_scoped_to_a_term_only_checks_that_terms_events', async () => {
+    type Page = { violations: { assignmentId: number }[]; checkedEvents: number; nextAfter: number | null };
+    const walk = async (q: string) => {
+      const out = { violations: [] as number[], events: 0 };
+      for (let after: number | null = 0; after !== null; ) {
+        const page: Page = await call<Page>('GET', `/reports/hard-rule-audit?after=${after}${q}`);
+        out.violations.push(...page.violations.map((v) => v.assignmentId));
+        out.events += page.checkedEvents;
+        after = page.nextAfter;
+      }
+      return out;
+    };
+    const otherTerm = (await env.DB.prepare(`INSERT INTO terms (name, start_date, end_date, is_active, created_at) VALUES ('2027 B', '2027-07-01', '2027-12-15', 0, ?1) RETURNING id`)
+      .bind(new Date().toISOString())
+      .first<{ id: number }>())!.id;
+
+    const all = await walk('');
+    const thisTerm = await walk(`&termId=${termId}`);
+    expect(thisTerm).toEqual(all); // every event in this file is in termId
+    expect(thisTerm.events).toBeGreaterThan(0);
+    expect(await walk(`&termId=${otherTerm}`)).toEqual({ violations: [], events: 0 });
+  });
 });

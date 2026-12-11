@@ -186,18 +186,18 @@ export type HardRuleViolation = {
   memberName: string;
 };
 
-/** Success metric G1 across every event. The endpoint is paged (free-plan query cap), so this follows nextAfter to the end. */
-export function useHardRuleAudit() {
-  // shortcut: one request per 4 events, in sequence; past a few hundred events, scope the audit to the selected term.
+/** Success metric G1 for one term's events. The endpoint is paged (free-plan query cap), so this follows nextAfter to the end. */
+export function useHardRuleAudit(termId: number | null) {
   return useQuery({
-    queryKey: ['hard-rule-audit'],
+    queryKey: ['hard-rule-audit', termId],
+    enabled: termId !== null,
     staleTime: 5 * 60_000, // don't re-run every page on window focus
     queryFn: async () => {
       const violations: HardRuleViolation[] = [];
       let events = 0;
       for (let after: number | null = 0; after !== null; ) {
         const page: { violations: HardRuleViolation[]; checkedEvents: number; nextAfter: number | null } = await unwrap(
-          await client.api.reports['hard-rule-audit'].$get({ query: { after: String(after) } }),
+          await client.api.reports['hard-rule-audit'].$get({ query: { after: String(after), termId: String(termId) } }),
         );
         violations.push(...page.violations);
         events += page.checkedEvents;
