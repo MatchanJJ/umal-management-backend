@@ -105,6 +105,7 @@ UMAL has no officer layer; there are only these two roles. Only users with the *
   - already on this shift
   - inactive member
 - **FR-18** Removing a member marks the assignment `cancelled` with a required reason. Nothing is ever hard-deleted.
+- **FR-18a** A member who can't make a shift sends a **"Can't make it" request** with a reason from their home page, any time before the shift starts. Requests sent less than 24 hours before are marked **late**. Advisers see pending requests on the dashboard and the event roster. **Confirm removal** cancels the assignment with the member's reason (FR-18; cancelled shifts don't count toward reliability). **Keep on shift** clears the request, and the member stays assigned. Nobody is replaced automatically: the shift shows as understaffed until an adviser refills it.
 
 ### 5.6 Assignment: AssignAI
 - **FR-19** On an event, advisers open AssignAI, choose which shifts to staff (one, several or all), and type requests in English, Tagalog or Taglish. Each turn updates a **visible, editable constraint card**:

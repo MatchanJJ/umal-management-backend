@@ -67,6 +67,8 @@ export const AUDIT_ACTIONS = [
   'assignment.create',
   'assignment.override_conflict',
   'assignment.cancel',
+  'assignment.cancel_request',
+  'assignment.cancel_request_reject',
   'attendance.mark',
   'term.create',
   'term.activate',

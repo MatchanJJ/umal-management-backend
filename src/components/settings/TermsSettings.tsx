@@ -244,7 +244,7 @@ export function TermsSettings() {
                   <TableCell className="flex items-center justify-end gap-2">
                     <EditTerm term={t} />
                     {t.isActive ? (
-                      <Badge className="bg-success/10 text-success">
+                      <Badge className="bg-success/10 text-[#166534]">
                         <CheckCircle2Icon className="size-3.5" aria-hidden /> Active
                       </Badge>
                     ) : (

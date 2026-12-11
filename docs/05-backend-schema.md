@@ -228,6 +228,8 @@ CREATE TABLE assignments (
   cancelled_by          INTEGER REFERENCES members(id),
   cancelled_at          TEXT,
   cancel_reason         TEXT,
+  cancel_request_at     TEXT,                  -- member's "can't make it" request (Manila local); pending while status = 'assigned'
+  cancel_request_reason TEXT,
   CHECK (status <> 'cancelled' OR (cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL)),
   CHECK (source <> 'ai' OR ai_session_id IS NOT NULL)
 );

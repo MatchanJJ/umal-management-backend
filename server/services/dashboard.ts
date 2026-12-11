@@ -1,6 +1,7 @@
 // Adviser dashboard numbers (App Flow §2) and AI health (App Flow §10). Read-only.
 import type { D1Database } from '@cloudflare/workers-types';
 import type { AiHealth, DashboardResponse } from '../../shared/api';
+import { isLateCancelRequest } from '../../shared/assignments';
 import { manilaNow } from '../../shared/time';
 import { overlaps, segments, type Weekday } from '../engine';
 
@@ -26,7 +27,7 @@ const FUTURE = `FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN event
   WHERE a.status = 'assigned' AND a.conflict_override = 0 AND e.status IN ('draft','published') AND s.active = 1 AND s.start_at > ?1`;
 
 export async function dashboard(D: D1Database, now = manilaNow()): Promise<DashboardResponse> {
-  const [missing, attendance, future, classes] = await D.batch([
+  const [missing, attendance, future, classes, requests] = await D.batch([
     D.prepare(
       `SELECT COUNT(*) AS n FROM members m JOIN terms t ON t.is_active = 1
        WHERE m.role = 'member' AND m.status = 'active' AND m.onboarded_at IS NOT NULL
@@ -49,6 +50,13 @@ export async function dashboard(D: D1Database, now = manilaNow()): Promise<Dashb
        FROM class_entries ce JOIN class_schedules cs ON cs.id = ce.schedule_id
        WHERE (cs.member_id, cs.term_id) IN (SELECT a.member_id, e.term_id ${FUTURE})`,
     ).bind(now),
+    D.prepare(
+      `SELECT a.id AS assignmentId, e.id AS eventId, e.title AS eventTitle, s.label AS shiftLabel, s.start_at AS startAt, s.end_at AS endAt,
+              COALESCE(NULLIF(TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')), ''), m.email) AS memberName,
+              a.cancel_request_at AS requestAt, a.cancel_request_reason AS reason
+       FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN events e ON e.id = a.event_id JOIN members m ON m.id = a.member_id
+       WHERE a.status = 'assigned' AND a.cancel_request_at IS NOT NULL AND e.status = 'published' ORDER BY s.start_at`,
+    ),
   ]);
 
   const byMemberTerm = new Map<string, ClassRow[]>();
@@ -68,6 +76,10 @@ export async function dashboard(D: D1Database, now = manilaNow()): Promise<Dashb
   });
 
   return {
+    cancelRequests: (requests.results as Omit<DashboardResponse['cancelRequests'][number], 'late'>[]).map((r) => ({
+      ...r,
+      late: isLateCancelRequest(r.requestAt, r.startAt),
+    })),
     missingSchedules: (missing.results[0] as { n: number } | undefined)?.n ?? 0,
     needsAttendance: attendance.results as DashboardResponse['needsAttendance'],
     newConflicts: conflicts.map((f) => ({

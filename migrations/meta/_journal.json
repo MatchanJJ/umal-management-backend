@@ -36,6 +36,13 @@
       "when": 1796862428947,
       "tag": "0004_members_privacy_ack",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797010142830,
+      "tag": "0005_assignments_cancel_request",
+      "breakpoints": true
     }
   ]
 }

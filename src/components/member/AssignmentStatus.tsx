@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 // Design Brief §6 assignment pills; icon + text, never colour alone.
 const STYLE: Record<string, { label: string; icon: LucideIcon; cls: string }> = {
   assigned: { label: 'Assigned', icon: CircleIcon, cls: 'bg-info/10 text-info' },
-  attended: { label: 'Attended', icon: CheckCircle2Icon, cls: 'bg-success/10 text-success' },
+  attended: { label: 'Attended', icon: CheckCircle2Icon, cls: 'bg-success/10 text-[#166534]' }, // --success on its tint is 4.38:1
   no_show: { label: 'No-show', icon: XCircleIcon, cls: 'bg-[#FDECEC] text-destructive' },
   excused: { label: 'Excused', icon: CircleSlashIcon, cls: 'bg-warning text-warning-foreground' },
 };
