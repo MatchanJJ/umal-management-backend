@@ -74,7 +74,7 @@ function Directory() {
         <FilterSelect id="f-college" label="College" value={filters.college} options={(catalog.data?.colleges ?? []).map((c) => [c.code, c.code])} onChange={(v) => set({ college: v })} />
         <FilterSelect id="f-year" label="Year" value={filters.yearLevel} options={[1, 2, 3, 4, 5].map((y) => [String(y), `Year ${y}`])} onChange={(v) => set({ yearLevel: v ? Number(v) : undefined })} />
         <FilterSelect id="f-role" label="Role" value={filters.role} options={[['member', 'Member'], ['adviser', 'Adviser']]} onChange={(v) => set({ role: v as Filters['role'] })} />
-        <FilterSelect id="f-status" label="Status" value={filters.status} options={[['active', 'Active'], ['inactive', 'Inactive']]} onChange={(v) => set({ status: v as Filters['status'] })} />
+        <FilterSelect id="f-status" label="Status" value={filters.status} options={[['active', 'Active'], ['inactive', 'Inactive'], ['due', 'Due for erasure']]} onChange={(v) => set({ status: v as Filters['status'] })} />
         <FilterSelect
           id="f-schedule"
           label="Schedule"
@@ -83,6 +83,12 @@ function Directory() {
           onChange={(v) => set({ schedule: v as Filters['schedule'] })}
         />
       </div>
+      {filters.status === 'due' && (
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Members who were deactivated more than a year ago. The privacy notice says their data is kept for one school year after
+          they leave, so open each one and erase their personal data. Their hours and attendance stay, without a name.
+        </p>
+      )}
 
       {isError ? (
         <p className="text-sm text-destructive">{error.message}</p>

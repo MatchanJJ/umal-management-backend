@@ -194,11 +194,13 @@ What happens:
 - Past assignments, hours and attendance stay, under "Erased member", so term reports still add up.
 - If they sign in with Google again later, they arrive as a new access request.
 
+**Once a term, clear out old data.** The privacy notice keeps data for one school year after a member leaves. On **Members**, set Status to **Due for erasure**. The list shows members deactivated more than 365 days ago. Erase each one as above. Advisers aren't listed; change them to members first if they've left.
+
 What it doesn't reach:
 
-- **Weekly backups** keep the old data until the 30-day artifact expires (�5). Don't restore a backup from before an erasure without erasing that member again.
+- **Weekly backups** keep the old data until the 30-day artifact expires (§5). Don't restore a backup from before an erasure without erasing that member again.
 - **AssignAI chat text** an adviser typed, if it named the member, is kept with the event.
 
 ## 10. Known gaps
 
-- **Data retention:** the privacy notice says one school year after a member leaves. Nothing enforces this automatically yet.
+- **Data retention:** nothing erases old data automatically. An adviser has to work through the Due for erasure list (§9) each term.

@@ -83,7 +83,8 @@ export const MemberListQuery = Pagination.extend({
   college: z.string().trim().max(12).optional(), // college code
   yearLevel: z.coerce.number().int().min(1).max(5).optional(),
   role: z.enum(ROLES).optional(),
-  status: z.enum(MEMBER_STATUS).optional(),
+  // 'due': inactive members kept past the privacy notice's retention period, ready to erase.
+  status: z.enum([...MEMBER_STATUS, 'due']).optional(),
   schedule: z.enum(['submitted', 'missing']).optional(), // for the active term
 });
 export type MemberListQuery = z.infer<typeof MemberListQuery>;

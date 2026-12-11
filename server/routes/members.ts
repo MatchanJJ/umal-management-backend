@@ -11,6 +11,8 @@ import { eraseMember, updateMember } from '../services/members';
 import { validate } from '../validate';
 import { toMemberDTO } from './me';
 
+/** Privacy notice: data is kept one school year after a member leaves. */
+const RETENTION_DAYS = 365;
 const IdParam = z.object({ id: z.coerce.number().int().positive() });
 const NAME = `COALESCE(NULLIF(TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')), ''), m.email)`;
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
@@ -33,7 +35,11 @@ export const members = new Hono<AppEnv>()
     if (q.college) where.push(`c.code = ${p(q.college.toUpperCase())}`);
     if (q.yearLevel) where.push(`m.year_level = ${p(q.yearLevel)}`);
     if (q.role) where.push(`m.role = ${p(q.role)}`);
-    if (q.status) where.push(`m.status = ${p(q.status)}`);
+    if (q.status === 'due') {
+      // shortcut: updated_at stands in for the deactivation date (inactive rows aren't edited); add a column if that changes.
+      const cutoff = new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString();
+      where.push(`m.role = 'member' AND m.status = 'inactive' AND m.erased_at IS NULL AND m.updated_at < ${p(cutoff)}`);
+    } else if (q.status) where.push(`m.status = ${p(q.status)}`);
     if (q.schedule) where.push(q.schedule === 'submitted' ? submitted : `NOT ${submitted}`);
     const from = `FROM members m LEFT JOIN colleges c ON c.id = m.college_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`;
 
