@@ -34,8 +34,33 @@ jobs:
           path: out
           retention-days: 1
 
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      # Local-only env: test login (ENV=local), fake AI provider (playwright.config), no real keys needed.
+      - name: Write .dev.vars
+        run: |
+          cp .dev.vars.example .dev.vars
+          sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -hex 32)|; s|^BETTER_AUTH_URL=.*|BETTER_AUTH_URL=http://localhost:3100|" .dev.vars
+      - run: pnpm test:e2e # smoke, flows, 360 px layout and axe WCAG 2.2 AA
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results
+          retention-days: 7
+
   deploy:
-    needs: test
+    needs: [test, e2e]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: ${{ github.ref_name == 'main' && 'production' || 'preview' }}

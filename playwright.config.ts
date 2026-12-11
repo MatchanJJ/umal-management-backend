@@ -1,11 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Local e2e: wrangler (API + local D1, ENV=local from .dev.vars) on :8788 and next dev on :3100 proxying /api.
+// e2e (locally and in CI): wrangler (API + local D1, ENV=local from .dev.vars) on :8788 and next dev on :3100 proxying /api.
 // Sign-in uses the ENV-gated POST /api/test/login, so these never run against preview/production.
 export default defineConfig({
   testDir: 'tests/e2e',
   globalSetup: './tests/e2e/global-setup.ts',
   fullyParallel: false,
+  forbidOnly: !!process.env.CI, // a stray test.only must not silently skip the rest in CI
   workers: 1,
   timeout: 60_000,
   use: { baseURL: 'http://localhost:3100', trace: 'retain-on-failure', ...devices['Desktop Chrome'] },

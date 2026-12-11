@@ -154,7 +154,7 @@ Motion: 150 ms ease-out for highlights and panel transitions. Respect `prefers-r
 
 ## 8. Accessibility (WCAG 2.2 AA)
 
-- All text pairs meet the §3 ratios. `tests/e2e/a11y.spec.ts` runs axe (WCAG 2.2 AA rules, including colour contrast on the rendered pages) on every route as part of `pnpm test:e2e`; any serious or critical violation fails it. The e2e suite runs locally, not in CI.
+- All text pairs meet the §3 ratios. `tests/e2e/a11y.spec.ts` runs axe (WCAG 2.2 AA rules, including colour contrast on the rendered pages) on every route as part of `pnpm test:e2e`, which CI runs on every push and pull request; any serious or critical violation fails it and blocks deploy.
 - Focus ring: 2 px `--ring` (maroon) plus a 2 px white offset. Never remove outlines.
 - Touch targets are ≥ 44 × 44 px on mobile.
 - Status always has icon + text. Charts include a data table toggle.
