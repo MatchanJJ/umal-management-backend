@@ -5,6 +5,7 @@ Org management system with AssignAI (agentic volunteer assignment) for the Unive
 - Frontend: Next.js static export (`src/`)
 - API: Hono on Cloudflare Pages Functions (`functions/api/[[route]].ts`), D1 via Drizzle, Better Auth (Google)
 - Specs and plan: [`docs/`](docs/)
+- Running it (deploys, keys, backups, handover): [`docs/07-runbook.md`](docs/07-runbook.md)
 
 v1 (Laravel) is preserved at tag `v1-laravel`.
 

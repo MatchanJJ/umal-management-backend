@@ -1,0 +1,173 @@
+# UMAL Management — Maintainer Runbook
+
+| | |
+|---|---|
+| **For** | Whoever keeps UMAL Management running: today Mark, later a UMAL adviser or the next student maintainer |
+| **Last updated** | 2026-12-12 |
+| **Related** | [TRD §13 Environments](02-technical-requirements.md) · [Backend Schema](05-backend-schema.md) |
+
+This page holds what you need to deploy, fix, rotate keys, restore data and hand the system over. It never contains secret values, only where they live.
+
+---
+
+## 0. Fill in before handing over
+
+These are facts only Mark knows. Write them here (locations, not the secrets themselves) before the first handoff trigger in §7.
+
+| Item | Where it is |
+|---|---|
+| `age` private key that decrypts the weekly backups (§5.2). **Without it the weekly backups are unreadable.** | _TODO_ |
+| Google Cloud project name/ID holding the OAuth client and Gemini key | _TODO_ |
+| Email that owns the Cloudflare account | _TODO_ |
+| Email that owns the Groq account | _TODO_ |
+| `BOOTSTRAP_ADVISER_EMAIL` value in production (an email, not a secret) | _TODO_ |
+| Domain registrar and login (once the email domain is bought) | _TODO_ |
+| Resend account (once email notifications exist) | _TODO_ |
+
+## 1. What runs where
+
+| Piece | Service | Account today |
+|---|---|---|
+| Code, CI, weekly backups | GitHub repo `MatchanJJ/umal-management-backend` | Mark |
+| Website + API | Cloudflare Pages project `umal-management` | Mark |
+| Database | Cloudflare D1: `umal-prod` (production), `umal-preview` (preview) | Mark |
+| Google sign-in | Google Cloud OAuth client (ID is in `wrangler.toml`) | Mark |
+| AssignAI, primary | Gemini API key (Google AI Studio) | Mark |
+| AssignAI, fallback | Groq API key | Mark |
+
+URLs:
+- Production: `https://umal-management.pages.dev` (deploys from `main`)
+- Preview/UAT: `https://uat.umal-management.pages.dev` (every other branch deploys here, on the `umal-preview` database)
+
+Monthly cost: ₱0 (free tiers). If something starts asking for payment, read §6 before paying.
+
+## 2. Secrets and settings
+
+**Cloudflare dashboard → Pages → umal-management → Settings → Variables and Secrets**, set separately for **Production** and **Preview**:
+
+| Name | What it is |
+|---|---|
+| `BETTER_AUTH_SECRET` | Signs sign-in sessions. Changing it signs everyone out. |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
+| `BOOTSTRAP_ADVISER_EMAIL` | This email always gets in as an adviser, even if every other adviser is locked out. Keep it pointed at a current adviser. |
+| `GEMINI_API_KEY` | AssignAI primary |
+| `GROQ_API_KEY` | AssignAI fallback |
+
+Plain (non-secret) values such as `GOOGLE_CLIENT_ID` and `BETTER_AUTH_URL` live in `wrangler.toml` under `[env.preview.vars]` and `[env.production.vars]`. The dashboard ignores plain-text variables while `wrangler.toml` exists, so change them in the file and merge.
+
+**GitHub → repo → Settings → Secrets and variables → Actions:**
+
+| Name | Used by |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | Deploy + migrations (ci.yml), backup export (backup.yml). It belongs to a Cloudflare **user**, not the account (see §7). |
+| `CLOUDFLARE_ACCOUNT_ID` | Same |
+| `BACKUP_PUBKEY` | `age` public key the weekly backup is encrypted to |
+
+**In-app settings** (Settings page, advisers only): allowed email domain, whether a schedule is required, scoring weights, AI turns per hour, school-year start month. These are stored in the database, not in env vars.
+
+## 3. Deploying
+
+- **Normal deploy:** merge a PR into `main`. CI (`.github/workflows/ci.yml`) runs lint, typecheck, unit/API tests and the Playwright e2e suite. If all pass, it applies new D1 migrations to `umal-prod`, then deploys. Pushing any other branch deploys to preview the same way.
+- **A failed deploy changes nothing in production.** Open the run in GitHub Actions. If the e2e job failed, download the `playwright-traces` artifact and open it with `pnpm exec playwright show-trace <file>`.
+- **Roll back bad code:** Cloudflare dashboard → Pages → umal-management → Deployments → pick the last good production deployment → **Rollback**. This rolls back code only. Database migrations are not undone, so a migration that dropped or changed data needs a restore (§5).
+- **Make a secret change take effect:** Pages only picks up changed secrets on the next deployment. Re-run the latest `ci` workflow on `main` (Actions → ci → latest `main` run → Re-run all jobs).
+
+## 4. Rotating keys
+
+Do these when a key leaks, when someone with access leaves, or at handoff. Each one: make the new key, update it in **both** Production and Preview (§2), redeploy (§3), check sign-in and AssignAI on production, **then** revoke the old key.
+
+| Key | Make a new one at | Notes |
+|---|---|---|
+| `GOOGLE_CLIENT_SECRET` | Google Cloud → APIs & Services → Credentials → the OAuth client → Add secret | Disable the old secret once sign-in works. |
+| `GEMINI_API_KEY` | Google AI Studio → API keys | Delete the old key afterwards. |
+| `GROQ_API_KEY` | console.groq.com → API Keys | Delete the old key afterwards. |
+| `BETTER_AUTH_SECRET` | Any random 32+ byte string, e.g. `openssl rand -hex 32` | Signs **everyone** out. Do it at a quiet time. |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare → My Profile → API Tokens (needs Pages edit + D1 edit) | Update the GitHub secret, then re-run CI to check. |
+
+After changing an AI model or key, run the eval suite locally with real keys: `pnpm evals`. It must print `SHIP GATE: PASS`.
+
+If both AI providers fail, AssignAI still works: advisers edit the constraint card by hand and recommendations still run. Nothing is lost.
+
+**Redirect URIs** registered on the Google OAuth client (must match exactly):
+- `https://umal-management.pages.dev/api/auth/callback/google`
+- `https://uat.umal-management.pages.dev/api/auth/callback/google`
+- `http://localhost:8788/api/auth/callback/google` (local dev)
+
+Adding a custom domain later means adding its callback URL here **and** changing `BETTER_AUTH_URL` in `wrangler.toml`.
+
+## 5. Backups and restoring
+
+Two independent safety nets:
+
+### 5.1 D1 Time Travel: last 7 days, any minute
+
+Use this first for "something went wrong this week". It rewinds the whole production database in place.
+
+```sh
+pnpm exec wrangler d1 time-travel info umal-prod --env production
+pnpm exec wrangler d1 time-travel restore umal-prod --env production --timestamp=2026-12-01T10:00:00+08:00
+```
+
+The restore command prints a bookmark for the state just before the restore, so a mistaken restore can itself be undone with `--bookmark=<that value>`. Everything written after the chosen time is lost, so tell advisers first.
+
+### 5.2 Weekly encrypted export: 30 days
+
+`.github/workflows/backup.yml` runs every Monday at 03:00 Manila time (you can also start it from Actions → d1-backup → Run workflow). It exports `umal-prod`, compresses it, encrypts it to `BACKUP_PUBKEY` with [`age`](https://age-encryption.org), and stores it as a workflow artifact for 30 days.
+
+Restore into a **new** database, check it, then switch production to it:
+
+```sh
+# 1. Download the artifact from the d1-backup run, then decrypt (needs the private key from §0)
+age -d -i path/to/backup-key.txt umal-prod-<stamp>.sql.gz.age | gunzip > restore.sql
+
+# 2. Load it into a fresh database
+pnpm exec wrangler d1 create umal-restore
+pnpm exec wrangler d1 execute umal-restore --remote --file restore.sql
+```
+
+3. Spot-check it in the Cloudflare dashboard (D1 → umal-restore → Console), for example `SELECT COUNT(*) FROM members;`.
+4. In `wrangler.toml` under `[env.production]`, set `database_name = "umal-restore"` and its new `database_id`. Merge to `main`. The next deploy points production at the restored data. The export includes the migrations table, so CI only applies migrations newer than the backup.
+
+Never run a backup file against the live `umal-prod`: the tables already exist and the import fails halfway.
+
+### 5.3 Checking backups still work
+
+Once a term:
+- Confirm the last four `d1-backup` runs are green.
+- Download one and decrypt it with the private key.
+
+A backup nobody has decrypted is a guess, not a backup.
+
+## 6. When a free tier changes
+
+| Symptom | What to do |
+|---|---|
+| AssignAI says the AI is unavailable for days | Check Gemini and Groq quotas and terms. Advisers can keep working with manual constraint editing (§4). Paying is only worth considering if this lasts a whole term (agreed 2026-12-10). |
+| Cloudflare reports Pages/D1 limits | Check the D1 size and request counts in the dashboard. At UMAL's scale (≤ 300 members) the free plan should hold for years. |
+| GitHub Actions minutes run out (private repo) | e2e takes about 6 minutes per push. Merge fewer, larger PRs, or make the repo public. |
+
+## 7. Handing over the accounts
+
+**When:** at whichever comes first (agreed 2026-12-10):
+- Mark steps down as maintainer
+- the start of Mark's final semester
+- three months with no commits from Mark
+
+Until then everything stays in Mark's name.
+
+Do the steps in this order, so nothing breaks midway. The new owner is called "the adviser" below.
+
+1. **Fill in §0** and share the `age` private key with the adviser through a password manager, never by email or chat. (Or: the adviser generates a new key pair, you update `BACKUP_PUBKEY`, and old backups age out after 30 days.)
+2. **GitHub:** have the adviser create a GitHub organization (free). Repo → Settings → Danger Zone → Transfer → to that organization. Keep Mark as a member with maintainer access if he's still helping. Afterwards, check that Settings → Secrets still lists the three secrets and that both environments (`preview`, `production`) exist. Re-add anything missing.
+3. **Cloudflare:** Manage Account → Members → invite the adviser as **Super Administrator**. Once they accept, the adviser creates a **new API token** under their own profile (§4) and replaces `CLOUDFLARE_API_TOKEN` in GitHub. This matters: the current token belongs to Mark's user and stops working when Mark is removed. Re-run CI and `d1-backup` to confirm both still work. Only then remove Mark or lower his role.
+4. **Google Cloud:** IAM & Admin → grant the adviser **Owner** on the project from §0. The OAuth client and consent screen stay as they are. The adviser then creates a new Gemini key in AI Studio under their account and rotates it (§4).
+5. **Groq:** the adviser creates their own account and key, and rotates it (§4). Groq accounts can't be transferred.
+6. **Domain and Resend** (once they exist): transfer the domain at the registrar to the adviser's account. In Resend, invite the adviser to the team as admin, or have them create a new API key and rotate it.
+7. **App access:** set `BOOTSTRAP_ADVISER_EMAIL` to the adviser's UM email (Production and Preview), redeploy, and confirm they can sign in as an adviser.
+8. **Test the whole thing** as the adviser: sign in, open an event, run one AssignAI turn, start `d1-backup` by hand and decrypt the result.
+
+## 8. Known gaps
+
+- **Hard-rule audit:** `server/services/hard-rule-audit.ts` (0 violations is the G1 goal) only runs in tests. Nothing runs it against production yet.
+- **Member data deletion:** the privacy notice promises deletion on request, but the app has no delete feature. For now it's a manual D1 console job, done carefully: assignments and audit rows reference the member.
+- **Data retention:** the privacy notice says one school year after a member leaves. Nothing enforces this automatically yet.
