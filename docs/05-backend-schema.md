@@ -18,7 +18,7 @@
   - `date` = `YYYY-MM-DD`
 - **Weekdays:** `day_of_week` is ISO, 1 = Monday … 7 = Sunday.
 - **Enums:** `TEXT` with `CHECK (... IN (...))`; the same values are mirrored in `shared/enums.ts`.
-- **Deletes:** no hard deletes for domain data. Use `status` or `active` flags. FKs use `ON DELETE RESTRICT` unless noted.
+- **Deletes:** no hard deletes for domain data. Use `status` or `active` flags. FKs use `ON DELETE RESTRICT` unless noted. The one exception is erasure on request (RA 10173, `POST /api/members/:id/erase`). It deletes the member's schedules, unavailability, access requests and sessions, and blanks their personal fields. The `members` row stays, with `erased_at` set, so assignments and audit rows still point at it.
 - **Foreign keys:** D1 enforces them by default (`PRAGMA foreign_keys = ON`).
 - **Booleans:** `INTEGER` 0/1.
 
@@ -125,6 +125,7 @@ CREATE TABLE members (
   tshirt_size     TEXT CHECK (tshirt_size IN ('XS','S','M','L','XL','2XL','3XL')),
   onboarded_at    TEXT,                          -- NULL until onboarding complete
   privacy_ack_at  TEXT,                          -- privacy notice acknowledged (RA 10173); onboarding is refused until set
+  erased_at       TEXT,                          -- personal data erased on request; the row is read-only after this
   created_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
 );

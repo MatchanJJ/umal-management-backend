@@ -52,6 +52,7 @@ export async function updateMember(db: Db, actorId: number, targetId: number, pa
   const read = () => db.select().from(schema.members).where(eq(schema.members.id, targetId)).get();
   const cur = await read();
   if (!cur) return fail(404, 'NOT_FOUND', 'Member not found');
+  if (cur.erasedAt) return fail(409, 'CONFLICT', "This member's data was erased. The record can't be changed.");
 
   const role = patch.role ?? cur.role;
   const status = patch.status ?? cur.status;
@@ -87,5 +88,73 @@ export async function updateMember(db: Db, actorId: number, targetId: number, pa
       ? fail(409, 'LAST_ADVISER', 'UMAL needs at least one active adviser. Promote someone else first.')
       : fail(409, 'CONFLICT', 'This member changed meanwhile. Reload and try again.');
   }
+  return { ok: true, member: toMemberDTO((await read())!) };
+}
+
+/** Placeholder identity for an erased member: unique (members.email and user.email are), unroutable (.invalid). */
+export const erasedEmail = (memberId: number) => `erased-${memberId}@erased.invalid`;
+const ERASED_REASON = "Can't make it (reason erased)";
+
+/**
+ * RA 10173 erasure on request. Deactivates first (same guards, frees future shifts), then one batch scrubs every
+ * personal field: profile, login identity, sessions and Google link, access request, schedules, blocked time, and
+ * free-text reasons in assignments and the audit log. Service records (assignments, attendance) stay, pointing at
+ * an anonymous "Erased member". If the second batch fails, the member is simply inactive and erasing can be retried.
+ */
+export async function eraseMember(db: Db, actorId: number, targetId: number, confirmEmail: string): Promise<MemberUpdateResult> {
+  if (actorId === targetId) return fail(403, 'FORBIDDEN', "You can't erase your own data here");
+  const read = () => db.select().from(schema.members).where(eq(schema.members.id, targetId)).get();
+  const cur = await read();
+  if (!cur) return fail(404, 'NOT_FOUND', 'Member not found');
+  if (cur.erasedAt) return fail(409, 'CONFLICT', 'Already erased');
+  if (cur.role !== 'member') return fail(409, 'CONFLICT', "Make them a member first. Advisers can't be erased.");
+  if (confirmEmail.toLowerCase() !== cur.email.toLowerCase()) return fail(409, 'CONFLICT', "The email you typed doesn't match this member");
+
+  if (cur.status === 'active') {
+    const r = await updateMember(db, actorId, targetId, { status: 'inactive' });
+    if (!r.ok) return r;
+  }
+
+  const D = db.$client;
+  const now = new Date().toISOString();
+  const placeholder = erasedEmail(targetId);
+  const mine = `SELECT id FROM assignments WHERE member_id = ?1`;
+  await D.batch([
+    // Free text the member wrote ("can't make it" reasons), in assignments and in the audit trail.
+    D.prepare(`UPDATE assignments SET cancel_request_reason = NULL, cancel_request_at = NULL WHERE member_id = ?1`).bind(targetId),
+    D.prepare(`UPDATE assignments SET cancel_reason = ?2 WHERE member_id = ?1 AND cancel_reason LIKE 'Can''t make it:%'`).bind(targetId, ERASED_REASON),
+    D.prepare(
+      `UPDATE audit_log SET data_json = json_remove(data_json, '$.reason')
+       WHERE entity_type = 'assignment' AND action IN ('assignment.cancel_request', 'assignment.cancel_request_reject') AND entity_id IN (${mine})`,
+    ).bind(targetId),
+    D.prepare(
+      `UPDATE audit_log SET data_json = json_set(data_json, '$.reason', ?2)
+       WHERE entity_type = 'assignment' AND action = 'assignment.cancel' AND json_extract(data_json, '$.reason') LIKE 'Can''t make it:%' AND entity_id IN (${mine})`,
+    ).bind(targetId, ERASED_REASON),
+    // Access decisions record the email.
+    D.prepare(`UPDATE audit_log SET data_json = json_remove(data_json, '$.email') WHERE entity_type = 'access_request' AND lower(json_extract(data_json, '$.email')) = lower(?1)`).bind(
+      cur.email,
+    ),
+    D.prepare(`DELETE FROM access_requests WHERE email = ?1`).bind(cur.email),
+    // Schedules and blocked time (with their reasons).
+    D.prepare(`DELETE FROM class_entries WHERE schedule_id IN (SELECT id FROM class_schedules WHERE member_id = ?1)`).bind(targetId),
+    D.prepare(`DELETE FROM class_schedules WHERE member_id = ?1`).bind(targetId),
+    D.prepare(`DELETE FROM unavailability WHERE member_id = ?1`).bind(targetId),
+    // Login identity: sessions and the Google link go; the user row stays (members.user_id points at it) but is anonymous.
+    D.prepare(`DELETE FROM session WHERE user_id = ?1`).bind(cur.userId),
+    D.prepare(`DELETE FROM account WHERE user_id = ?1`).bind(cur.userId),
+    D.prepare(`DELETE FROM verification WHERE lower(identifier) = lower(?1)`).bind(cur.email),
+    D.prepare(`UPDATE user SET name = 'Erased member', email = ?2, image = NULL, email_verified = 0 WHERE id = ?1`).bind(cur.userId, placeholder),
+    D.prepare(
+      `UPDATE members SET email = ?2, first_name = 'Erased', last_name = 'member', student_number = NULL, gender = NULL, college_id = NULL,
+         course_id = NULL, year_level = NULL, batch_year = NULL, height_cm = NULL, tshirt_size = NULL, erased_at = ?3, updated_at = ?3
+       WHERE id = ?1 AND erased_at IS NULL`,
+    ).bind(targetId, placeholder, now),
+    D.prepare(`INSERT INTO audit_log (actor_id, action, entity_type, entity_id, data_json, created_at) VALUES (?1, 'member.erase', 'member', ?2, '{}', ?3)`).bind(
+      actorId,
+      targetId,
+      now,
+    ),
+  ]);
   return { ok: true, member: toMemberDTO((await read())!) };
 }

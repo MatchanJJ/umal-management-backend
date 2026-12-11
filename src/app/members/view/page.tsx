@@ -10,9 +10,11 @@ import { AssignmentStatus } from '@/components/member/AssignmentStatus';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useMember, useUpdateMember } from '@/lib/api';
+import { useEraseMember, useMember, useUpdateMember } from '@/lib/api';
 import { hoursLabel, shiftWhen } from '@/lib/format';
 import type { MemberDetail, MemberPatch } from '../../../../shared/api';
 import { manilaNow } from '../../../../shared/time';
@@ -57,6 +59,9 @@ function Profile({ selfId }: { selfId: number }) {
   const { data, isLoading, isError } = useMember(id);
   const update = useUpdateMember(id ?? 0);
   const [pending, setPending] = useState<Action | null>(null);
+  const erase = useEraseMember(id ?? 0);
+  const [erasing, setErasing] = useState(false);
+  const [typed, setTyped] = useState('');
   if (isError) return <p className="text-sm text-destructive">Member not found.</p>;
   if (isLoading || !data) return <Skeleton className="h-96" />;
 
@@ -80,17 +85,31 @@ function Profile({ selfId }: { selfId: number }) {
           <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
             {name}
             {m.role === 'adviser' && <Badge>Adviser</Badge>}
-            {m.status === 'inactive' && <Badge variant="outline">Inactive</Badge>}
+            {m.erasedAt ? <Badge variant="outline">Erased</Badge> : m.status === 'inactive' && <Badge variant="outline">Inactive</Badge>}
           </h2>
-          <p className="text-sm text-muted-foreground">{m.email}</p>
+          <p className="text-sm text-muted-foreground">
+            {m.erasedAt ? `Personal data erased on request, ${m.erasedAt.slice(0, 10)}. Service records are kept without a name.` : m.email}
+          </p>
         </div>
-        {m.id !== selfId && (
+        {m.id !== selfId && !m.erasedAt && (
           <div className="flex flex-wrap gap-2">
             {actionsFor(data, name).map((a) => (
               <Button key={a.confirm} variant={a.destructive ? 'outline' : 'default'} size="sm" onClick={() => setPending(a)}>
                 {a.confirm}
               </Button>
             ))}
+            {m.role === 'member' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setTyped('');
+                  setErasing(true);
+                }}
+              >
+                Erase personal data
+              </Button>
+            )}
           </div>
         )}
       </header>
@@ -189,6 +208,45 @@ function Profile({ selfId }: { selfId: number }) {
               {pending?.confirm}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={erasing} onOpenChange={setErasing}>
+        <DialogContent>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              erase.mutate(typed, {
+                onSuccess: () => {
+                  toast.success('Personal data erased');
+                  setErasing(false);
+                },
+                onError: (err) => toast.error(err.message),
+              });
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Erase {name}&apos;s personal data?</DialogTitle>
+              <DialogDescription>
+                Use this when they ask for their data to be deleted. Their name, email, profile, class schedule, unavailability and
+                cancel reasons are removed, and they&apos;re signed out and deactivated. Hours and attendance stay, without a name, so
+                reports still add up. This can&apos;t be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1.5">
+              <Label htmlFor="erase-confirm">Type their email to confirm</Label>
+              <Input id="erase-confirm" type="email" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={m.email} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setErasing(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="destructive" disabled={erase.isPending || typed.trim().toLowerCase() !== m.email.toLowerCase()}>
+                Erase personal data
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

@@ -246,6 +246,16 @@ export function useUpdateMember(id: number) {
   });
 }
 
+export function useEraseMember(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (confirmEmail: string) =>
+      unwrap<MemberDTO>(await client.api.members[':id'].erase.$post({ param: { id: String(id) }, json: { confirmEmail } })),
+    // Erasing deactivates first, which frees future shifts.
+    onSettled: () => Promise.all(['member', 'members', 'events', 'event', 'roster', 'dashboard'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  });
+}
+
 export function useAudit(q: Omit<AuditQuery, 'page' | 'pageSize'> & { page?: number }) {
   return useQuery({
     queryKey: ['audit', q],

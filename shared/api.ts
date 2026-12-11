@@ -18,6 +18,8 @@ export type MemberDTO = {
   heightCm: number | null;
   tshirtSize: string | null;
   onboardedAt: string | null;
+  /** Set once an adviser erased this member's personal data; the row is then read-only. */
+  erasedAt: string | null;
 };
 
 export type TermDTO = {
@@ -93,6 +95,9 @@ export const MemberPatch = z
   .strict()
   .refine((p) => p.role !== undefined || p.status !== undefined, 'Change the role or the status');
 export type MemberPatch = z.infer<typeof MemberPatch>;
+
+/** The adviser retypes the member's email: erasure can't be undone. */
+export const EraseMemberInput = z.object({ confirmEmail: z.string().trim().min(1).max(320) }).strict();
 
 export type MemberListItem = {
   id: number;

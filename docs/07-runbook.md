@@ -180,7 +180,25 @@ Do the steps in this order, so nothing breaks midway. The new owner is called "t
 7. **App access:** set `BOOTSTRAP_ADVISER_EMAIL` to the adviser's UM email (Production and Preview), redeploy, and confirm they can sign in as an adviser.
 8. **Test the whole thing** as the adviser: sign in, open an event, run one AssignAI turn, start `d1-backup` by hand and decrypt the result.
 
-## 9. Known gaps
+## 9. Erasing a member's data on request
 
-- **Member data deletion:** the privacy notice promises deletion on request, but the app has no delete feature. For now it's a manual D1 console job, done carefully: assignments and audit rows reference the member.
+The privacy notice lets members ask for their data to be deleted. To do it:
+
+1. Make sure the request really comes from them, for example from their UM email. If they're an adviser, change them to a member first.
+2. Open **Members**, then their profile. Choose **Erase personal data** and type their email to confirm.
+
+What happens:
+
+- They're deactivated, which frees their upcoming shifts, and they're signed out.
+- Their name, email, student number, profile, class schedules, unavailability, access requests and the reasons they gave for cancelling are removed. This includes those reasons in the audit log.
+- Past assignments, hours and attendance stay, under "Erased member", so term reports still add up.
+- If they sign in with Google again later, they arrive as a new access request.
+
+What it doesn't reach:
+
+- **Weekly backups** keep the old data until the 30-day artifact expires (§5). Don't restore a backup from before an erasure without erasing that member again.
+- **AssignAI chat text** an adviser typed, if it named the member, is kept with the event.
+
+## 10. Known gaps
+
 - **Data retention:** the privacy notice says one school year after a member leaves. Nothing enforces this automatically yet.

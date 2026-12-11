@@ -36,6 +36,7 @@ export function toMemberDTO(m: MemberRow): MemberDTO {
     heightCm: m.heightCm,
     tshirtSize: m.tshirtSize,
     onboardedAt: m.onboardedAt,
+    erasedAt: m.erasedAt,
   };
 }
 

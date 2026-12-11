@@ -1,13 +1,13 @@
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { MemberListQuery, MemberPatch, type MemberDetail, type MemberHistoryItem, type MemberListItem, type MemberStats } from '../../shared/api';
+import { EraseMemberInput, MemberListQuery, MemberPatch, type MemberDetail, type MemberHistoryItem, type MemberListItem, type MemberStats } from '../../shared/api';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
 import { requireAdviser } from '../middleware/auth';
-import { updateMember } from '../services/members';
+import { eraseMember, updateMember } from '../services/members';
 import { validate } from '../validate';
 import { toMemberDTO } from './me';
 
@@ -100,5 +100,10 @@ export const members = new Hono<AppEnv>()
 
   .patch('/:id', validate('param', IdParam), validate('json', MemberPatch), async (c) => {
     const r = await updateMember(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, c.req.valid('json'));
+    return r.ok ? c.json(r.member) : apiError(c, r.status, r.code, r.message);
+  })
+  // RA 10173 erasure on request: irreversible, so the adviser retypes the member's email.
+  .post('/:id/erase', validate('param', IdParam), validate('json', EraseMemberInput), async (c) => {
+    const r = await eraseMember(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, c.req.valid('json').confirmEmail);
     return r.ok ? c.json(r.member) : apiError(c, r.status, r.code, r.message);
   });
