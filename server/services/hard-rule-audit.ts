@@ -1,10 +1,13 @@
 // Hard-rule audit (Schema §8.3; success metric 1, also a test fixture): finalized assignments that break a hard rule.
 // Read-only. Double-booking in SQL; everything else re-checked with the engine against today's facts.
+import type { D1Database } from '@cloudflare/workers-types';
 import { checkEligibility } from '../engine';
 import type { Db } from '../db/client';
 import { loadCandidates } from './candidate-loader';
 
 export type HardRuleViolation = { assignmentId: number; eventId: number; shiftId: number; memberId: number; reasons: string[] };
+/** What an adviser needs to act on a violation. */
+export type NamedViolation = HardRuleViolation & { eventTitle: string; shiftLabel: string; startAt: string; endAt: string; memberName: string };
 
 /** Events per page: each costs 9 D1 queries (candidate loader) + 2 here, and the free plan allows 50 per request. */
 export const AUDIT_PAGE_EVENTS = 4;
@@ -62,4 +65,21 @@ export async function hardRuleAuditPage(db: Db, after: number, limit = AUDIT_PAG
   }
   const ids = [...events.keys()];
   return { violations: out, checkedEvents: ids.length, nextAfter: ids.length === limit ? ids.at(-1)! : null };
+}
+
+/** Adds event, shift and member names to a page's violations: one more query, only when there are any (page total ≤ 39 of 50). */
+export async function nameViolations(D: D1Database, violations: HardRuleViolation[]): Promise<NamedViolation[]> {
+  if (!violations.length) return [];
+  const rows = (
+    await D.prepare(
+      `SELECT a.id, e.title AS eventTitle, s.label AS shiftLabel, s.start_at AS startAt, s.end_at AS endAt,
+              COALESCE(NULLIF(TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')), ''), m.email) AS memberName
+       FROM assignments a JOIN events e ON e.id = a.event_id JOIN shifts s ON s.id = a.shift_id JOIN members m ON m.id = a.member_id
+       WHERE a.id IN (SELECT value FROM json_each(?1))`,
+    )
+      .bind(JSON.stringify(violations.map((v) => v.assignmentId)))
+      .all<{ id: number; eventTitle: string; shiftLabel: string; startAt: string; endAt: string; memberName: string }>()
+  ).results;
+  const byId = new Map(rows.map(({ id, ...r }) => [id, r]));
+  return violations.map((v) => ({ ...v, ...byId.get(v.assignmentId)! }));
 }

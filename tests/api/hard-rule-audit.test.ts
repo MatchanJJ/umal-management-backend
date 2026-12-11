@@ -106,7 +106,8 @@ describe('hard-rule audit', () => {
 
   // Production endpoint: paged so each request stays under the free plan's D1 query cap.
   it('endpoint_pages_through_every_event_and_matches_the_full_audit', async () => {
-    type Page = { violations: { assignmentId: number; reasons: string[] }[]; checkedEvents: number; nextAfter: number | null };
+    type Named = { assignmentId: number; eventId: number; shiftId: number; memberId: number; reasons: string[]; eventTitle: string; shiftLabel: string; memberName: string };
+    type Page = { violations: Named[]; checkedEvents: number; nextAfter: number | null };
     const pages: Page[] = [];
     for (let after: number | null = 0; after !== null; ) {
       const page: Page = await call<Page>('GET', `/reports/hard-rule-audit?after=${after}`);
@@ -116,8 +117,13 @@ describe('hard-rule audit', () => {
     expect(pages.length).toBeGreaterThan(1); // the earlier tests left 5 staffed events
     expect(pages.every((p) => p.checkedEvents <= 4)).toBe(true);
     const viaApi = pages.flatMap((p) => p.violations);
-    expect(viaApi).toEqual(await hardRuleAudit(getDb(env)));
-    expect(viaApi.some((v) => v.reasons.includes('DOUBLE_BOOKED'))).toBe(true);
+    expect(viaApi.map(({ assignmentId, eventId, shiftId, memberId, reasons }) => ({ assignmentId, eventId, shiftId, memberId, reasons }))).toEqual(
+      await hardRuleAudit(getDb(env)),
+    );
+    // Named for the fairness report: the injected double booking on events A and B.
+    const doubles = viaApi.filter((v) => v.reasons.includes('DOUBLE_BOOKED'));
+    expect(doubles.map((v) => v.eventTitle).sort()).toEqual(['A', 'B']);
+    expect(doubles.every((v) => v.shiftLabel === 'Main' && v.memberName.length > 0)).toBe(true);
 
     const m = await signIn(env);
     await call('GET', '/reports/hard-rule-audit', undefined, m.headers, 403);

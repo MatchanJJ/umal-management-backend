@@ -5,7 +5,7 @@ import { apiError } from '../errors';
 import { requireAdviser } from '../middleware/auth';
 import { aiHealth, dashboard } from '../services/dashboard';
 import { fairnessCsv, fairnessReport } from '../services/fairness';
-import { hardRuleAuditPage } from '../services/hard-rule-audit';
+import { hardRuleAuditPage, nameViolations } from '../services/hard-rule-audit';
 import { getDb } from '../db/client';
 import { z } from 'zod';
 import { validate } from '../validate';
@@ -17,7 +17,10 @@ export const reports = new Hono<AppEnv>()
   .get('/dashboard', ...requireAdviser, async (c) => c.json(await dashboard(c.env.DB)))
   .get('/ai-health', ...requireAdviser, async (c) => c.json(await aiHealth(c.env.DB)))
   // Success metric G1 on production data. Paged (free-plan query cap): call again with ?after=nextAfter until it's null.
-  .get('/hard-rule-audit', ...requireAdviser, validate('query', AuditPageQuery), async (c) => c.json(await hardRuleAuditPage(getDb(c.env), c.req.valid('query').after)))
+  .get('/hard-rule-audit', ...requireAdviser, validate('query', AuditPageQuery), async (c) => {
+    const page = await hardRuleAuditPage(getDb(c.env), c.req.valid('query').after);
+    return c.json({ ...page, violations: await nameViolations(c.env.DB, page.violations) });
+  })
   .get('/fairness', ...requireAdviser, validate('query', FairnessQuery), async (c) => {
     const r = await fairnessReport(c.env.DB, c.req.valid('query').termId);
     return r ? c.json(r) : apiError(c, 404, 'NOT_FOUND', 'Term not found');
