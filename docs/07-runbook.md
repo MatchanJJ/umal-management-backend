@@ -140,7 +140,7 @@ A backup nobody has decrypted is a guess, not a backup.
 
 ## 6. Checking assignments against the hard rules
 
-Success metric G1 is **0 hard-rule violations**: nobody assigned while unavailable, double-booked, or inactive. To check production, sign in as an adviser and open this in the same browser:
+Success metric G1 is **0 hard-rule violations**: nobody assigned while unavailable, double-booked, or inactive. The **Fairness report** (Reports page) shows the result for all events, with names and links. To query it directly, sign in as an adviser and open this in the same browser:
 
 ```
 https://umal-management.pages.dev/api/reports/hard-rule-audit

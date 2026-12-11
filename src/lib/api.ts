@@ -173,6 +173,41 @@ export function useTerms() {
   return useQuery({ queryKey: ['terms'], queryFn: async () => unwrap<TermDTO[]>(await client.api.terms.$get()) });
 }
 
+export type HardRuleViolation = {
+  assignmentId: number;
+  eventId: number;
+  shiftId: number;
+  memberId: number;
+  reasons: string[];
+  eventTitle: string;
+  shiftLabel: string;
+  startAt: string;
+  endAt: string;
+  memberName: string;
+};
+
+/** Success metric G1 across every event. The endpoint is paged (free-plan query cap), so this follows nextAfter to the end. */
+export function useHardRuleAudit() {
+  // shortcut: one request per 4 events, in sequence; past a few hundred events, scope the audit to the selected term.
+  return useQuery({
+    queryKey: ['hard-rule-audit'],
+    staleTime: 5 * 60_000, // don't re-run every page on window focus
+    queryFn: async () => {
+      const violations: HardRuleViolation[] = [];
+      let events = 0;
+      for (let after: number | null = 0; after !== null; ) {
+        const page: { violations: HardRuleViolation[]; checkedEvents: number; nextAfter: number | null } = await unwrap(
+          await client.api.reports['hard-rule-audit'].$get({ query: { after: String(after) } }),
+        );
+        violations.push(...page.violations);
+        events += page.checkedEvents;
+        after = page.nextAfter;
+      }
+      return { violations, events };
+    },
+  });
+}
+
 export function useFairness(termId: number | null) {
   return useQuery({
     queryKey: ['fairness', termId],

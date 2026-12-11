@@ -1,7 +1,7 @@
 import { CheckCircle2Icon, OctagonXIcon, TriangleAlertIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const LABEL: Record<string, string> = {
+export const REASON_LABEL: Record<string, string> = {
   CLASS_CONFLICT: 'Class conflict',
   UNAVAILABLE: 'Unavailable',
   DOUBLE_BOOKED: 'Double-booked',
@@ -15,9 +15,9 @@ export function EligibilityBadge({ eligibility, className }: { eligibility: { ha
   const { hard, soft } = eligibility;
   const conflict = soft.includes('CLASS_CONFLICT');
   const [Icon, label, tone] = hard.length
-    ? [OctagonXIcon, LABEL[hard[0]] ?? hard[0], 'bg-[#FDECEC] text-destructive']
+    ? [OctagonXIcon, REASON_LABEL[hard[0]] ?? hard[0], 'bg-[#FDECEC] text-destructive']
     : conflict
-      ? [TriangleAlertIcon, LABEL.CLASS_CONFLICT, 'bg-warning text-warning-foreground']
+      ? [TriangleAlertIcon, REASON_LABEL.CLASS_CONFLICT, 'bg-warning text-warning-foreground']
       : [CheckCircle2Icon, 'Eligible', 'bg-success/10 text-[#166534]'];
   const more = hard.length + (conflict ? 1 : 0) - 1;
   return (
