@@ -103,4 +103,23 @@ describe('hard-rule audit', () => {
     expect(found.get(y)).toContain('DOUBLE_BOOKED');
     expect(found.get(z)).toEqual(['UNAVAILABLE']);
   });
+
+  // Production endpoint: paged so each request stays under the free plan's D1 query cap.
+  it('endpoint_pages_through_every_event_and_matches_the_full_audit', async () => {
+    type Page = { violations: { assignmentId: number; reasons: string[] }[]; checkedEvents: number; nextAfter: number | null };
+    const pages: Page[] = [];
+    for (let after: number | null = 0; after !== null; ) {
+      const page: Page = await call<Page>('GET', `/reports/hard-rule-audit?after=${after}`);
+      pages.push(page);
+      after = page.nextAfter;
+    }
+    expect(pages.length).toBeGreaterThan(1); // the earlier tests left 5 staffed events
+    expect(pages.every((p) => p.checkedEvents <= 4)).toBe(true);
+    const viaApi = pages.flatMap((p) => p.violations);
+    expect(viaApi).toEqual(await hardRuleAudit(getDb(env)));
+    expect(viaApi.some((v) => v.reasons.includes('DOUBLE_BOOKED'))).toBe(true);
+
+    const m = await signIn(env);
+    await call('GET', '/reports/hard-rule-audit', undefined, m.headers, 403);
+  });
 });

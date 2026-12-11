@@ -5,12 +5,19 @@ import { apiError } from '../errors';
 import { requireAdviser } from '../middleware/auth';
 import { aiHealth, dashboard } from '../services/dashboard';
 import { fairnessCsv, fairnessReport } from '../services/fairness';
+import { hardRuleAuditPage } from '../services/hard-rule-audit';
+import { getDb } from '../db/client';
+import { z } from 'zod';
 import { validate } from '../validate';
+
+const AuditPageQuery = z.object({ after: z.coerce.number().int().min(0).default(0) });
 
 // FR-29 term fairness report and its CSV export; the adviser dashboard and AI health (App Flow §2, §10).
 export const reports = new Hono<AppEnv>()
   .get('/dashboard', ...requireAdviser, async (c) => c.json(await dashboard(c.env.DB)))
   .get('/ai-health', ...requireAdviser, async (c) => c.json(await aiHealth(c.env.DB)))
+  // Success metric G1 on production data. Paged (free-plan query cap): call again with ?after=nextAfter until it's null.
+  .get('/hard-rule-audit', ...requireAdviser, validate('query', AuditPageQuery), async (c) => c.json(await hardRuleAuditPage(getDb(c.env), c.req.valid('query').after)))
   .get('/fairness', ...requireAdviser, validate('query', FairnessQuery), async (c) => {
     const r = await fairnessReport(c.env.DB, c.req.valid('query').termId);
     return r ? c.json(r) : apiError(c, 404, 'NOT_FOUND', 'Term not found');

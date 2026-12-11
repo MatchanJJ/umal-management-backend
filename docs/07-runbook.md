@@ -12,7 +12,7 @@ This page holds what you need to deploy, fix, rotate keys, restore data and hand
 
 ## 0. Fill in before handing over
 
-These are facts only Mark knows. Write them here (locations, not the secrets themselves) before the first handoff trigger in §7.
+These are facts only Mark knows. Write them here (locations, not the secrets themselves) before the first handoff trigger in §8.
 
 | Item | Where it is |
 |---|---|
@@ -39,7 +39,7 @@ URLs:
 - Production: `https://umal-management.pages.dev` (deploys from `main`)
 - Preview/UAT: `https://uat.umal-management.pages.dev` (every other branch deploys here, on the `umal-preview` database)
 
-Monthly cost: ₱0 (free tiers). If something starts asking for payment, read §6 before paying.
+Monthly cost: ₱0 (free tiers). If something starts asking for payment, read §7 before paying.
 
 ## 2. Secrets and settings
 
@@ -59,7 +59,7 @@ Plain (non-secret) values such as `GOOGLE_CLIENT_ID` and `BETTER_AUTH_URL` live 
 
 | Name | Used by |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | Deploy + migrations (ci.yml), backup export (backup.yml). It belongs to a Cloudflare **user**, not the account (see §7). |
+| `CLOUDFLARE_API_TOKEN` | Deploy + migrations (ci.yml), backup export (backup.yml). It belongs to a Cloudflare **user**, not the account (see §8). |
 | `CLOUDFLARE_ACCOUNT_ID` | Same |
 | `BACKUP_PUBKEY` | `age` public key the weekly backup is encrypted to |
 
@@ -138,7 +138,21 @@ Once a term:
 
 A backup nobody has decrypted is a guess, not a backup.
 
-## 6. When a free tier changes
+## 6. Checking assignments against the hard rules
+
+Success metric G1 is **0 hard-rule violations**: nobody assigned while unavailable, double-booked, or inactive. To check production, sign in as an adviser and open this in the same browser:
+
+```
+https://umal-management.pages.dev/api/reports/hard-rule-audit
+```
+
+You get JSON: `violations` (each with `assignmentId`, `eventId`, `shiftId`, `memberId` and `reasons`), `checkedEvents`, and `nextAfter`. Each request only checks 4 events, to stay under the free plan's 50-queries-per-request limit. While `nextAfter` isn't `null`, open the URL again with `?after=<nextAfter>` until it is.
+
+An empty `violations` on every page means healthy. Otherwise, open `/events/view/?id=<eventId>`, check the member's schedule and blocked time, and remove them from the shift if needed. A violation usually means a member changed their availability after being assigned. Class conflicts are soft rules and never appear here; the dashboard's "New conflicts" list shows those.
+
+Run it before the end-of-term review, and after any manual database repair.
+
+## 7. When a free tier changes
 
 | Symptom | What to do |
 |---|---|
@@ -146,7 +160,7 @@ A backup nobody has decrypted is a guess, not a backup.
 | Cloudflare reports Pages/D1 limits | Check the D1 size and request counts in the dashboard. At UMAL's scale (≤ 300 members) the free plan should hold for years. |
 | GitHub Actions minutes run out (private repo) | e2e takes about 6 minutes per push. Merge fewer, larger PRs, or make the repo public. |
 
-## 7. Handing over the accounts
+## 8. Handing over the accounts
 
 **When:** at whichever comes first (agreed 2026-12-10):
 - Mark steps down as maintainer
@@ -166,8 +180,7 @@ Do the steps in this order, so nothing breaks midway. The new owner is called "t
 7. **App access:** set `BOOTSTRAP_ADVISER_EMAIL` to the adviser's UM email (Production and Preview), redeploy, and confirm they can sign in as an adviser.
 8. **Test the whole thing** as the adviser: sign in, open an event, run one AssignAI turn, start `d1-backup` by hand and decrypt the result.
 
-## 8. Known gaps
+## 9. Known gaps
 
-- **Hard-rule audit:** `server/services/hard-rule-audit.ts` (0 violations is the G1 goal) only runs in tests. Nothing runs it against production yet.
 - **Member data deletion:** the privacy notice promises deletion on request, but the app has no delete feature. For now it's a manual D1 console job, done carefully: assignments and audit rows reference the member.
 - **Data retention:** the privacy notice says one school year after a member leaves. Nothing enforces this automatically yet.

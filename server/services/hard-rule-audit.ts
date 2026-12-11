@@ -6,9 +6,27 @@ import { loadCandidates } from './candidate-loader';
 
 export type HardRuleViolation = { assignmentId: number; eventId: number; shiftId: number; memberId: number; reasons: string[] };
 
-/** Every non-cancelled assignment on a non-cancelled event, re-checked. Empty = healthy. */
+/** Events per page: each costs 9 D1 queries (candidate loader) + 2 here, and the free plan allows 50 per request. */
+export const AUDIT_PAGE_EVENTS = 4;
+
+/** Every non-cancelled assignment on a non-cancelled event, re-checked. Empty = healthy. Tests and scripts only: unbounded queries. */
 export async function hardRuleAudit(db: Db): Promise<HardRuleViolation[]> {
+  const out: HardRuleViolation[] = [];
+  for (let after: number | null = 0; after !== null; ) {
+    const page: AuditPage = await hardRuleAuditPage(db, after);
+    out.push(...page.violations);
+    after = page.nextAfter;
+  }
+  return out;
+}
+
+export type AuditPage = { violations: HardRuleViolation[]; checkedEvents: number; nextAfter: number | null };
+
+/** Audits the next `limit` events (by id) after `after`. `nextAfter` is null once every event is checked. */
+export async function hardRuleAuditPage(db: Db, after: number, limit = AUDIT_PAGE_EVENTS): Promise<AuditPage> {
   const D = db.$client;
+  const PAGE = `SELECT DISTINCT a.event_id FROM assignments a JOIN events e ON e.id = a.event_id
+    WHERE a.status <> 'cancelled' AND e.status <> 'cancelled' AND a.event_id > ?1 ORDER BY a.event_id LIMIT ?2`;
   const [doubles, live] = await D.batch([
     D.prepare(
       `SELECT DISTINCT a1.id FROM assignments a1
@@ -16,18 +34,19 @@ export async function hardRuleAudit(db: Db): Promise<HardRuleViolation[]> {
        JOIN assignments a2 ON a2.member_id = a1.member_id AND a2.id <> a1.id AND a2.status <> 'cancelled'
        JOIN shifts s2 ON s2.id = a2.shift_id JOIN events e2 ON e2.id = a2.event_id
        WHERE a1.status <> 'cancelled' AND e1.status <> 'cancelled' AND e2.status <> 'cancelled'
-         AND s1.start_at < s2.end_at AND s2.start_at < s1.end_at`,
-    ),
+         AND s1.start_at < s2.end_at AND s2.start_at < s1.end_at AND a1.event_id IN (${PAGE})`,
+    ).bind(after, limit),
     D.prepare(
       `SELECT a.id AS assignmentId, a.event_id AS eventId, a.shift_id AS shiftId, a.member_id AS memberId FROM assignments a JOIN events e ON e.id = a.event_id
-       WHERE a.status <> 'cancelled' AND e.status <> 'cancelled' ORDER BY a.event_id, a.id`,
-    ),
+       WHERE a.status <> 'cancelled' AND e.status <> 'cancelled' AND a.event_id IN (${PAGE}) ORDER BY a.event_id, a.id`,
+    ).bind(after, limit),
   ]);
   const doubleIds = new Set((doubles.results as { id: number }[]).map((r) => r.id));
   const rows = live.results as Omit<HardRuleViolation, 'reasons'>[];
 
   const out: HardRuleViolation[] = [];
-  for (const [eventId, list] of Map.groupBy(rows, (r) => r.eventId)) {
+  const events = Map.groupBy(rows, (r) => r.eventId);
+  for (const [eventId, list] of events) {
     const loaded = await loadCandidates(db, eventId, { memberIds: [...new Set(list.map((r) => r.memberId))], shiftIds: [...new Set(list.map((r) => r.shiftId))] });
     for (const a of list) {
       const reasons = new Set<string>(doubleIds.has(a.assignmentId) ? ['DOUBLE_BOOKED'] : []);
@@ -41,5 +60,6 @@ export async function hardRuleAudit(db: Db): Promise<HardRuleViolation[]> {
       if (reasons.size) out.push({ ...a, reasons: [...reasons] });
     }
   }
-  return out;
+  const ids = [...events.keys()];
+  return { violations: out, checkedEvents: ids.length, nextAfter: ids.length === limit ? ids.at(-1)! : null };
 }
