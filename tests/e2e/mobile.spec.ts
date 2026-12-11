@@ -81,4 +81,11 @@ test('member_screens_fit_360', async ({ page }) => {
   await check(p, '09-events');
   await p.goto(`/events/view/?id=${ev.id}`);
   await check(p, '10-event-view');
+
+  // Adviser on a phone: the member's history is cards, not a table that scrolls inside its box.
+  await page.goto(`/members/view/?id=${memberId}`);
+  const history = page.getByRole('region', { name: 'Assignment history' });
+  await expect(history.getByRole('listitem').filter({ hasText: long })).toBeVisible();
+  await expect(history.getByRole('table')).toBeHidden();
+  await check(page, '11-adviser-member-history');
 });
