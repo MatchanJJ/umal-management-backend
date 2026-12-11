@@ -25,11 +25,11 @@ export async function hardRuleAudit(db: Db): Promise<HardRuleViolation[]> {
 
 export type AuditPage = { violations: HardRuleViolation[]; checkedEvents: number; nextAfter: number | null };
 
-/** Audits the next `limit` events (by id) after `after`. `nextAfter` is null once every event is checked. */
-export async function hardRuleAuditPage(db: Db, after: number, limit = AUDIT_PAGE_EVENTS): Promise<AuditPage> {
+/** Audits the next `limit` events (by id) after `after`, in one term or all. `nextAfter` is null once every event is checked. */
+export async function hardRuleAuditPage(db: Db, after: number, { termId = null, limit = AUDIT_PAGE_EVENTS }: { termId?: number | null; limit?: number } = {}): Promise<AuditPage> {
   const D = db.$client;
   const PAGE = `SELECT DISTINCT a.event_id FROM assignments a JOIN events e ON e.id = a.event_id
-    WHERE a.status <> 'cancelled' AND e.status <> 'cancelled' AND a.event_id > ?1 ORDER BY a.event_id LIMIT ?2`;
+    WHERE a.status <> 'cancelled' AND e.status <> 'cancelled' AND a.event_id > ?1 AND (?3 IS NULL OR e.term_id = ?3) ORDER BY a.event_id LIMIT ?2`;
   const [doubles, live] = await D.batch([
     D.prepare(
       `SELECT DISTINCT a1.id FROM assignments a1
@@ -38,11 +38,11 @@ export async function hardRuleAuditPage(db: Db, after: number, limit = AUDIT_PAG
        JOIN shifts s2 ON s2.id = a2.shift_id JOIN events e2 ON e2.id = a2.event_id
        WHERE a1.status <> 'cancelled' AND e1.status <> 'cancelled' AND e2.status <> 'cancelled'
          AND s1.start_at < s2.end_at AND s2.start_at < s1.end_at AND a1.event_id IN (${PAGE})`,
-    ).bind(after, limit),
+    ).bind(after, limit, termId),
     D.prepare(
       `SELECT a.id AS assignmentId, a.event_id AS eventId, a.shift_id AS shiftId, a.member_id AS memberId FROM assignments a JOIN events e ON e.id = a.event_id
        WHERE a.status <> 'cancelled' AND e.status <> 'cancelled' AND a.event_id IN (${PAGE}) ORDER BY a.event_id, a.id`,
-    ).bind(after, limit),
+    ).bind(after, limit, termId),
   ]);
   const doubleIds = new Set((doubles.results as { id: number }[]).map((r) => r.id));
   const rows = live.results as Omit<HardRuleViolation, 'reasons'>[];
