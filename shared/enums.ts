@@ -57,6 +57,7 @@ export const AUDIT_ACTIONS = [
   'member.role_change',
   'member.status_change',
   'member.onboard',
+  'member.erase',
   'event.create',
   'event.update',
   'event.publish',

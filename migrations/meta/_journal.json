@@ -43,6 +43,13 @@
       "when": 1797010142830,
       "tag": "0005_assignments_cancel_request",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797018314394,
+      "tag": "0006_members_erased_at",
+      "breakpoints": true
     }
   ]
 }

@@ -125,6 +125,8 @@ export const members = sqliteTable(
     onboardedAt: text('onboarded_at'),
     /** When the member acknowledged the privacy notice (RA 10173). Null = must see it before using the app. */
     privacyAckAt: text('privacy_ack_at'),
+    /** Personal data erased on request (RA 10173). The row stays so service records keep their member id. */
+    erasedAt: text('erased_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
