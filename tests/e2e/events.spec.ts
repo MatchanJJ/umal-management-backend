@@ -76,7 +76,7 @@ test('remove_a_volunteer_needs_a_reason', async ({ page, browser }) => {
 
   // The member's record shows the cancelled assignment.
   await page.goto(`/members/view/?id=${ma}`);
-  await expect(page.getByRole('region', { name: 'Assignment history' }).getByText('Cancelled')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Assignment history' }).getByRole('table').getByText('Cancelled')).toBeVisible();
 });
 
 test('class_conflict_needs_an_explicit_override', async ({ page, browser }) => {

@@ -45,6 +45,10 @@ function actionsFor(d: MemberDetail, name: string): Action[] {
   ];
 }
 
+function HistoryStatus({ status }: { status: MemberDetail['assignments'][number]['status'] }) {
+  return status === 'cancelled' ? <span className="text-muted-foreground">Cancelled</span> : <AssignmentStatus status={status} />;
+}
+
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded-lg border p-3">
@@ -87,7 +91,7 @@ function Profile({ selfId }: { selfId: number }) {
             {m.role === 'adviser' && <Badge>Adviser</Badge>}
             {m.erasedAt ? <Badge variant="outline">Erased</Badge> : m.status === 'inactive' && <Badge variant="outline">Inactive</Badge>}
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm break-all text-muted-foreground">
             {m.erasedAt ? `Personal data erased on request, ${m.erasedAt.slice(0, 10)}. Service records are kept without a name.` : m.email}
           </p>
         </div>
@@ -147,7 +151,25 @@ function Profile({ selfId }: { selfId: number }) {
           Assignment history
         </h3>
         {data.assignments.length ? (
-          <div className="rounded-lg border">
+          <>
+          {/* Phones: one card per assignment instead of a table that scrolls sideways. */}
+          <ul className="divide-y rounded-lg border sm:hidden">
+            {data.assignments.map((a) => (
+              <li key={a.id} className="space-y-1 px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <Link href={`/events/view/?id=${a.eventId}`} className="min-w-0 font-medium underline-offset-4 hover:underline">
+                    {a.eventTitle}
+                  </Link>
+                  <HistoryStatus status={a.status} />
+                </div>
+                <p className="text-sm">
+                  {a.shiftLabel} <span className="text-muted-foreground">· {a.source === 'ai' ? 'AssignAI' : 'Manual'}</span>
+                </p>
+                <p className="text-xs text-muted-foreground tabular-nums">{shiftWhen(a.startAt, a.endAt)}</p>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden rounded-lg border sm:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -170,12 +192,15 @@ function Profile({ selfId }: { selfId: number }) {
                       <div className="text-xs text-muted-foreground tabular-nums">{shiftWhen(a.startAt, a.endAt)}</div>
                     </TableCell>
                     <TableCell>{a.source === 'ai' ? 'AssignAI' : 'Manual'}</TableCell>
-                    <TableCell>{a.status === 'cancelled' ? <span className="text-muted-foreground">Cancelled</span> : <AssignmentStatus status={a.status} />}</TableCell>
+                    <TableCell>
+                      <HistoryStatus status={a.status} />
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
+          </>
         ) : (
           <p className="text-sm text-muted-foreground">No assignments yet.</p>
         )}
