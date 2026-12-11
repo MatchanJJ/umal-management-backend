@@ -126,7 +126,7 @@ UM uses **Poppins** for everything (headings 700–900, body 400). The app self-
 | Component | Spec |
 |---|---|
 | **Button** | `default` = maroon background, white text, hover `--maroon-deep`. `secondary` = white background with `--border`, text `--foreground`. `ghost` for toolbars. `destructive` = `#B91C1C`. Gold buttons are not allowed (contrast). Height 36 (sm 32, lg 44 touch). |
-| **Badge / status pill** | Event: draft (grey `#F5F5F5`/`#3F3F46`), published (maroon tint `#FBE9EA`/`#A50511`), completed (`#E8F5EC`/`#15803D`), cancelled (`#F5F5F5`/`#666`, strike-through title). Assignment: assigned (info tint), attended (success), no_show (destructive tint `#FDECEC`/`#B91C1C`), excused (warning `#FFF4D6`/`#8A6100`), cancelled (grey). |
+| **Badge / status pill** | Event: draft (grey `#F5F5F5`/`#3F3F46`), published (maroon tint `#FBE9EA`/`#A50511`), completed (`#E8F5EC`/`#166534`; `#15803D` is only 4.46:1 on this tint), cancelled (`#F5F5F5`/`#666`, strike-through title). Assignment: assigned (info tint), attended (`#166534` on a 10% success tint; `#15803D` there is only 4.38:1), no_show (destructive tint `#FDECEC`/`#B91C1C`), excused (warning `#FFF4D6`/`#8A6100`), cancelled (grey). |
 | **Eligibility badge** | ✅ Eligible (success), ⚠ Class conflict (warning), ⛔ reason (destructive tint). Always icon **and** text; never colour alone. |
 | **Staffing progress** | 6 px bar, track `--muted`, fill maroon. Full = success green. Over capacity isn't possible. Label `4 / 6` in tabular numbers. One bar per shift on event detail; one overall bar on cards. |
 | **Shift chip** | Outline pill: label + time (`Day 2 · Sat 08:00–17:00`) + staffing `4/6`. Selected = maroon tint `#FBE9EA` with maroon border. A fully staffed shift shows a green check. |

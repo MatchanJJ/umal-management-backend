@@ -18,7 +18,7 @@ import { averageHours, checkEligibility, daysBetween, scoreCandidate } from '../
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
 import { requireAdviser, requireMember } from '../middleware/auth';
-import { CreateAssignmentsInput } from '../../shared/assignments';
+import { CreateAssignmentsInput, isLateCancelRequest } from '../../shared/assignments';
 import { ScoringWeights } from '../../shared/settings';
 import { manilaNow } from '../../shared/time';
 import { writeAssignments } from '../services/assignment-writer';
@@ -296,12 +296,13 @@ export const events = new Hono<AppEnv>()
     const rows = (
       await c.env.DB.prepare(
         `SELECT a.id, a.shift_id AS shiftId, a.member_id AS memberId, a.status, a.source, a.conflict_override AS conflictOverride,
+                a.cancel_request_at AS requestAt, a.cancel_request_reason AS requestReason,
                 TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')) AS name, m.email
          FROM assignments a JOIN members m ON m.id = a.member_id
          WHERE a.event_id = ?1 AND a.status <> 'cancelled' ORDER BY a.assigned_at, a.id`,
       )
         .bind(id)
-        .all<{ id: number; shiftId: number; memberId: number; status: string; source: string; conflictOverride: number; name: string; email: string }>()
+        .all<{ id: number; shiftId: number; memberId: number; status: string; source: string; conflictOverride: number; requestAt: string | null; requestReason: string | null; name: string; email: string }>()
     ).results;
     return c.json({
       version: e.version,
@@ -316,7 +317,18 @@ export const events = new Hono<AppEnv>()
           .map((r) =>
             memberView
               ? { name: r.name || r.email }
-              : { id: r.id, memberId: r.memberId, name: r.name || r.email, status: r.status, source: r.source, conflictOverride: r.conflictOverride === 1 },
+              : {
+                  id: r.id,
+                  memberId: r.memberId,
+                  name: r.name || r.email,
+                  status: r.status,
+                  source: r.source,
+                  conflictOverride: r.conflictOverride === 1,
+                  cancelRequest:
+                    r.status === 'assigned' && r.requestAt
+                      ? { at: r.requestAt, reason: r.requestReason!, late: isLateCancelRequest(r.requestAt, s.startAt) }
+                      : null,
+                },
           ),
       })),
     });

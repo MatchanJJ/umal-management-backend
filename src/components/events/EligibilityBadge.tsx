@@ -18,7 +18,7 @@ export function EligibilityBadge({ eligibility, className }: { eligibility: { ha
     ? [OctagonXIcon, LABEL[hard[0]] ?? hard[0], 'bg-[#FDECEC] text-destructive']
     : conflict
       ? [TriangleAlertIcon, LABEL.CLASS_CONFLICT, 'bg-warning text-warning-foreground']
-      : [CheckCircle2Icon, 'Eligible', 'bg-success/10 text-success'];
+      : [CheckCircle2Icon, 'Eligible', 'bg-success/10 text-[#166534]'];
   const more = hard.length + (conflict ? 1 : 0) - 1;
   return (
     <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap', tone, className)}>

@@ -2,14 +2,20 @@
 
 import { CalendarClockIcon, TriangleAlertIcon } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
+import { toast } from 'sonner';
 import { AppGate } from '@/components/layout/AppGate';
 import { MemberShell } from '@/components/layout/MemberShell';
 import { AssignmentStatus } from '@/components/member/AssignmentStatus';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useMyAssignments } from '@/lib/api';
+import { Textarea } from '@/components/ui/textarea';
+import { useMyAssignments, useRequestCancel, type MyAssignment } from '@/lib/api';
 import { hoursLabel, shiftWhen } from '@/lib/format';
 import type { MeResponse } from '../../../shared/api';
+import { manilaNow } from '../../../shared/time';
 
 function Kpi({ label, value, meta }: { label: string; value: string; meta?: string }) {
   return (
@@ -23,6 +29,8 @@ function Kpi({ label, value, meta }: { label: string; value: string; meta?: stri
 
 function Home({ me }: { me: MeResponse }) {
   const { data, isLoading } = useMyAssignments();
+  const [requesting, setRequesting] = useState<MyAssignment | null>(null);
+  const now = manilaNow();
   const stats = data?.termStats;
   const marked = (stats?.attended ?? 0) + (stats?.noShow ?? 0);
   return (
@@ -82,12 +90,68 @@ function Home({ me }: { me: MeResponse }) {
                 </div>
                 <span className="text-sm tabular-nums text-muted-foreground">{hoursLabel(a.hours)}</span>
                 <AssignmentStatus status={a.status} />
+                {a.cancelRequested ? (
+                  <span className="text-xs font-medium text-warning-foreground">Asked to be removed · waiting for an adviser</span>
+                ) : (
+                  a.status === 'assigned' &&
+                  a.startAt > now && (
+                    <Button size="sm" variant="outline" className="sm:ml-auto" onClick={() => setRequesting(a)}>
+                      Can&apos;t make it
+                    </Button>
+                  )
+                )}
               </li>
             ))}
           </ul>
         )}
       </section>
+      <CantMakeItDialog assignment={requesting} onClose={() => setRequesting(null)} />
     </div>
+  );
+}
+
+function CantMakeItDialog({ assignment, onClose }: { assignment: MyAssignment | null; onClose: () => void }) {
+  const request = useRequestCancel();
+  const [reason, setReason] = useState('');
+  return (
+    <Dialog open={!!assignment} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Can&apos;t make it to {assignment?.eventTitle}?</DialogTitle>
+          <DialogDescription>
+            An adviser will see your reason and take you off the shift, or ask you to stay. Until then you&apos;re still assigned.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-1.5">
+          <Label htmlFor="cant-reason">Reason</Label>
+          <Textarea id="cant-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Exam moved to that morning" />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Never mind
+          </Button>
+          <Button
+            disabled={reason.trim().length < 3 || request.isPending}
+            onClick={() =>
+              assignment &&
+              request.mutate(
+                { id: assignment.assignmentId, reason: reason.trim() },
+                {
+                  onSuccess: () => {
+                    toast.success('Request sent to the advisers');
+                    setReason('');
+                    onClose();
+                  },
+                  onError: (e) => toast.error(e.message),
+                },
+              )
+            }
+          >
+            Send request
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -142,6 +142,19 @@ export type AuditItem = {
 export type DashboardResponse = {
   missingSchedules: number; // active, onboarded members without a schedule for the active term (null term → 0)
   needsAttendance: { id: number; title: string; endAt: string; unmarked: number }[];
+  /** Members' pending "can't make it" requests; `late` = sent < 24 h before the shift. */
+  cancelRequests: {
+    assignmentId: number;
+    eventId: number;
+    eventTitle: string;
+    shiftLabel: string;
+    startAt: string;
+    endAt: string;
+    memberName: string;
+    requestAt: string;
+    reason: string;
+    late: boolean;
+  }[];
   newConflicts: { assignmentId: number; eventId: number; eventTitle: string; shiftId: number; shiftLabel: string; startAt: string; endAt: string; memberId: number; memberName: string }[];
 };
 

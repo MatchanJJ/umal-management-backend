@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAiHealth, useDashboard, useEvents, usePendingAccessCount } from '@/lib/api';
 import { shiftWhen } from '@/lib/format';
+import { CancelRequestActions } from '@/components/events/CancelRequestActions';
 import { cn } from '@/lib/utils';
 import { manilaNow } from '../../../shared/time';
 
@@ -80,6 +81,39 @@ function NewConflicts() {
   );
 }
 
+/** Q13: members' "can't make it" requests, until an adviser confirms or keeps each one. */
+function CancelRequests() {
+  const { data } = useDashboard();
+  if (!data?.cancelRequests.length) return null;
+  return (
+    <section aria-labelledby="requests-title" className="space-y-3 rounded-lg border border-warning-foreground/30 bg-warning/40 p-4">
+      <h2 id="requests-title" className="flex items-center gap-2 font-semibold">
+        <AlertTriangleIcon className="size-4" aria-hidden /> Can&apos;t make it ({data.cancelRequests.length})
+      </h2>
+      <ul className="divide-y rounded-md border bg-background">
+        {data.cancelRequests.map((r) => (
+          <li key={r.assignmentId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 text-sm">
+            <div className="min-w-0 flex-1 basis-60">
+              <p>
+                <span className="font-medium">{r.memberName}</span>
+                {r.late && <span className="ml-2 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">Late</span>}
+              </p>
+              <p>
+                <Link href={`/events/view/?id=${r.eventId}`} className="text-primary underline-offset-4 hover:underline">
+                  {r.eventTitle} · {r.shiftLabel}
+                </Link>{' '}
+                <span className="text-muted-foreground tabular-nums">{shiftWhen(r.startAt, r.endAt)}</span>
+              </p>
+              <p className="text-muted-foreground">“{r.reason}”</p>
+            </div>
+            <CancelRequestActions assignmentId={r.assignmentId} name={r.memberName} reason={r.reason} eventId={r.eventId} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function NeedsAttendance() {
   const { data, isLoading } = useDashboard();
   if (isLoading) return <Skeleton className="h-16" />;
@@ -115,6 +149,7 @@ export default function Dashboard() {
         >
           <div className="space-y-6">
             <Tiles />
+            <CancelRequests />
             <NewConflicts />
             <section className="space-y-3">
               <h2 className="text-lg font-semibold">Events needing attendance</h2>

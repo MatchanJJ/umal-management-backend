@@ -315,6 +315,9 @@ export const assignments = sqliteTable(
     cancelledBy: integer('cancelled_by').references(() => members.id),
     cancelledAt: text('cancelled_at'),
     cancelReason: text('cancel_reason'),
+    /** Member's "can't make it" request (Manila local, like shift times). Pending while status = 'assigned'. */
+    cancelRequestAt: text('cancel_request_at'),
+    cancelRequestReason: text('cancel_request_reason'),
   },
   (t) => [
     check('assignments_status', oneOf(t.status, ASSIGNMENT_STATUS)),

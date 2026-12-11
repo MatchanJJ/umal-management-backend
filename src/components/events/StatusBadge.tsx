@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 const STYLE: Record<string, [string, string]> = {
   draft: ['Draft', 'bg-muted text-sidebar-foreground'],
   published: ['Published', 'bg-[#FBE9EA] text-primary'],
-  completed: ['Completed', 'bg-[#E8F5EC] text-success'],
+  completed: ['Completed', 'bg-[#E8F5EC] text-[#166534]'], // --success on this tint is 4.46:1; green-800 is AA
   cancelled: ['Cancelled', 'bg-muted text-muted-foreground'],
 };
 

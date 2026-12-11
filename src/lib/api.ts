@@ -329,6 +329,8 @@ export type MyAssignment = {
   startAt: string;
   endAt: string;
   hours: number;
+  /** Waiting for an adviser to confirm the member's "can't make it" request. */
+  cancelRequested: boolean;
 };
 export type MyAssignments = {
   upcoming: MyAssignment[];
@@ -338,6 +340,15 @@ export type MyAssignments = {
 
 export function useMyAssignments() {
   return useQuery({ queryKey: ['my-assignments'], queryFn: async () => unwrap<MyAssignments>(await client.api.me.assignments.$get()) });
+}
+
+export function useRequestCancel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
+      unwrap(await client.api.me.assignments[':id']['cancel-request'].$post({ param: { id: String(id) }, json: { reason } })),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['my-assignments'] }),
+  });
 }
 
 export function useUnavailability() {
@@ -365,7 +376,16 @@ export function useDeleteUnavailability() {
 }
 
 // ── Events, roster, manual assignment ─────────────────────────────────────
-export type RosterAssignment = { id: number; memberId: number; name: string; status: string; source: string; conflictOverride: boolean };
+export type RosterAssignment = {
+  id: number;
+  memberId: number;
+  name: string;
+  status: string;
+  source: string;
+  conflictOverride: boolean;
+  /** Member's pending "can't make it" request; `late` = sent < 24 h before the shift. */
+  cancelRequest: { at: string; reason: string; late: boolean } | null;
+};
 export type Roster = {
   version: number;
   shifts: { shiftId: number; label: string; startAt: string; endAt: string; requiredVolunteers: number; assignments: RosterAssignment[] }[];
@@ -461,12 +481,23 @@ export function useAddAssignments(eventId: number) {
   });
 }
 
-export function useCancelAssignment(eventId: number) {
+export function useCancelAssignment(eventId?: number) {
   const invalidate = useInvalidateEvent();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
       unwrap(await client.api.assignments[':id'].cancel.$post({ param: { id: String(id) }, json: { reason } })),
-    onSettled: () => invalidate(eventId),
+    onSettled: () => Promise.all([invalidate(eventId), qc.invalidateQueries({ queryKey: ['dashboard'] })]),
+  });
+}
+
+/** Keep the member on the shift: rejects their "can't make it" request. */
+export function useRejectCancelRequest(eventId?: number) {
+  const invalidate = useInvalidateEvent();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => unwrap(await client.api.assignments[':id']['cancel-request'].reject.$post({ param: { id: String(id) } })),
+    onSettled: () => Promise.all([invalidate(eventId), qc.invalidateQueries({ queryKey: ['dashboard'] })]),
   });
 }
 

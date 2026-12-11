@@ -51,6 +51,10 @@ test('adviser_screens', async ({ page, browser }) => {
   const memberId = ((await (await member.request.get('/api/me')).json()) as { member: { id: number } }).member.id;
   const ev = await apiEvent(page, { title: `A11y adviser event ${runId}`, startAt: '2027-08-04T08:00', endAt: '2027-08-04T12:00', requiredVolunteers: 2 });
   await apiAssign(page, ev.id, ev.shifts[0].id, [memberId]);
+  // A pending "can't make it" request, so the dashboard section and roster banner are audited too.
+  const mine = (await (await member.request.get('/api/me/assignments')).json()) as { upcoming: { assignmentId: number }[] };
+  const ask = await member.request.post(`/api/me/assignments/${mine.upcoming.find((a) => a)!.assignmentId}/cancel-request`, { data: { reason: 'Exam' } });
+  expect(ask.status(), await ask.text()).toBe(200);
 
   for (const path of [
     '/dashboard/',

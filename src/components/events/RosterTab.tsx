@@ -15,6 +15,7 @@ import { manilaNow } from '../../../shared/time';
 import { shiftWhen } from '@/lib/format';
 import type { EventDTO } from '../../../shared/events';
 import { AddVolunteersDialog } from './AddVolunteersDialog';
+import { CancelRequestActions } from './CancelRequestActions';
 import { StaffingBar } from './StaffingBar';
 
 function RemoveDialog({ eventId, assignment, onClose }: { eventId: number; assignment: RosterAssignment | null; onClose: () => void }) {
@@ -91,7 +92,7 @@ export function RosterTab({ event }: { event: EventDTO }) {
             {s.assignments.length ? (
               <ul className="divide-y">
                 {s.assignments.map((a) => (
-                  <li key={a.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                     <span className="flex-1 font-medium">{a.name}</span>
                     {a.conflictOverride && <span className="text-xs text-warning-foreground">Class conflict overridden</span>}
                     <span className="text-xs text-muted-foreground uppercase">{a.source === 'ai' ? 'AssignAI' : 'Manual'}</span>
@@ -109,6 +110,14 @@ export function RosterTab({ event }: { event: EventDTO }) {
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
+                    )}
+                    {a.cancelRequest && (
+                      <div className="flex basis-full flex-wrap items-center gap-3 rounded-md bg-warning px-3 py-2 text-sm text-warning-foreground">
+                        <p className="min-w-0 flex-1">
+                          <strong>Can&apos;t make it{a.cancelRequest.late && ' (late)'}:</strong> {a.cancelRequest.reason}
+                        </p>
+                        {editable && <CancelRequestActions assignmentId={a.id} name={a.name} reason={a.cancelRequest.reason} eventId={event.id} />}
+                      </div>
                     )}
                   </li>
                 ))}

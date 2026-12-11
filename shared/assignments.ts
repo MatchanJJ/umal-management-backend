@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hoursBetween } from './time';
 
 const ids = z.array(z.number().int().positive());
 
@@ -25,6 +26,9 @@ export const CreateAssignmentsInput = z
 export type CreateAssignmentsInput = z.infer<typeof CreateAssignmentsInput>;
 
 export const CancelAssignmentInput = z.object({ reason: z.string().trim().min(3).max(300) }).strict();
+
+/** A "can't make it" request sent less than 24 hours before the shift starts (both Manila local strings). */
+export const isLateCancelRequest = (requestAt: string, startAt: string) => hoursBetween(requestAt, startAt) < 24;
 
 export const ATTENDANCE_STATUSES = ['attended', 'no_show', 'excused'] as const;
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];

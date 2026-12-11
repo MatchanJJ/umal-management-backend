@@ -9,11 +9,15 @@ import type { AppEnv } from '../env';
 import { apiError } from '../errors';
 import { requireApproved, requireMember, requireSession } from '../middleware/auth';
 import { ensureMember, isBootstrapAdviser, rerequestAt, type MemberRow } from '../services/access';
-import { auditInsert } from '../services/audit';
+import { auditInsert, auditStmt } from '../services/audit';
 import { validate } from '../validate';
 import { hoursBetween, manilaNow } from '../../shared/time';
+import { CancelAssignmentInput, isLateCancelRequest } from '../../shared/assignments';
+import { z } from 'zod';
 import { schedule } from './schedule';
 import { unavailability } from './unavailability';
+
+const IdParam = z.object({ id: z.coerce.number().int().positive() });
 
 export function toMemberDTO(m: MemberRow): MemberDTO {
   return {
@@ -112,6 +116,7 @@ export const me = new Hono<AppEnv>().get('/', async (c) => {
           shiftLabel: s.label,
           startAt: s.startAt,
           endAt: s.endAt,
+          cancelRequestAt: a.cancelRequestAt,
         })
         .from(a)
         .innerJoin(s, eq(s.id, a.shiftId))
@@ -132,6 +137,7 @@ export const me = new Hono<AppEnv>().get('/', async (c) => {
       startAt: r.startAt,
       endAt: r.endAt,
       hours: hoursBetween(r.startAt, r.endAt),
+      cancelRequested: r.status === 'assigned' && r.cancelRequestAt !== null,
     }));
     const counted = rows.filter((r) => r.termId === term[0]?.id && r.status !== 'excused');
     return c.json({
@@ -144,6 +150,33 @@ export const me = new Hono<AppEnv>().get('/', async (c) => {
         noShow: counted.filter((r) => r.status === 'no_show').length,
       },
     });
+  })
+  // "Can't make it": a request an adviser confirms (cancels) or rejects (keeps). Allowed until the shift starts.
+  .post('/assignments/:id/cancel-request', ...requireMember, validate('param', IdParam), validate('json', CancelAssignmentInput), async (c) => {
+    const D = c.env.DB;
+    const actor = c.get('member')!;
+    const id = c.req.valid('param').id;
+    const { reason } = c.req.valid('json');
+    const a = await D.prepare(
+      `SELECT a.status, a.cancel_request_at AS requestAt, a.event_id AS eventId, s.start_at AS startAt, e.status AS eventStatus
+       FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN events e ON e.id = a.event_id WHERE a.id = ?1 AND a.member_id = ?2`,
+    )
+      .bind(id, actor.id)
+      .first<{ status: string; requestAt: string | null; eventId: number; startAt: string; eventStatus: string }>();
+    if (!a || a.eventStatus !== 'published') return apiError(c, 404, 'NOT_FOUND', 'Assignment not found');
+    if (a.status !== 'assigned') return apiError(c, 409, 'CONFLICT', 'This shift is no longer assigned to you');
+    if (a.requestAt) return apiError(c, 409, 'CONFLICT', 'You already asked to be taken off this shift');
+    const now = manilaNow();
+    if (a.startAt <= now) return apiError(c, 409, 'CONFLICT', 'This shift has already started. Contact an adviser.');
+    await D.batch([
+      D.prepare(`UPDATE assignments SET cancel_request_at = ?2, cancel_request_reason = ?3 WHERE id = ?1 AND status = 'assigned' AND cancel_request_at IS NULL`).bind(
+        id,
+        now,
+        reason,
+      ),
+      auditStmt(D, actor.id, 'assignment.cancel_request', 'assignment', id, { eventId: a.eventId, reason, late: isLateCancelRequest(now, a.startAt) }),
+    ]);
+    return c.json({ ok: true });
   });
 
 /** Writes the caller's own profile (FR-5). Role and email are never accepted here (schemas are strict). */
