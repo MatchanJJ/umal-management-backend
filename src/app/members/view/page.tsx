@@ -17,26 +17,37 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useEraseMember, useMember, useUpdateMember } from '@/lib/api';
 import { hoursLabel, shiftWhen } from '@/lib/format';
 import type { MemberDetail, MemberPatch } from '../../../../shared/api';
-import { isStaff, ROLE_LABEL } from '../../../../shared/enums';
+import { isStaff, ROLE_LABEL, type Role } from '../../../../shared/enums';
 import { manilaNow } from '../../../../shared/time';
 
 type Action = { patch: MemberPatch; title: string; body: string; confirm: string; destructive?: boolean };
 
-function actionsFor(d: MemberDetail, name: string, self: boolean): Action[] {
-  const m = d.member;
-  if (self) {
-    // Adviser and admin have the same powers, so staff may relabel themselves; nothing else.
-    if (!isStaff(m.role)) return [];
-    const to = m.role === 'admin' ? 'adviser' : 'admin';
-    return [{ patch: { role: to }, title: `Switch to ${ROLE_LABEL[to]}?`, body: 'Your access stays the same. Only the label on your account changes.', confirm: `Switch to ${ROLE_LABEL[to]}` }];
+/** True when the viewer may change this account: never their own, and an admin's only by another admin (same rules as the server). */
+const canChange = (m: MemberDetail['member'], viewer: { id: number; role: Role }) => m.id !== viewer.id && (m.role !== 'admin' || viewer.role === 'admin');
+
+function roleActions(m: MemberDetail['member'], name: string, viewer: Role): Action[] {
+  if (m.role === 'member') {
+    return [{ patch: { role: 'adviser' }, title: `Make ${name} an adviser?`, body: 'Advisers can manage members, events, assignments, settings and the audit log.', confirm: 'Make adviser' }];
   }
+  if (m.role === 'admin') {
+    return [{ patch: { role: 'adviser' }, title: `Make ${name} an adviser?`, body: 'They keep staff access but can no longer change admin accounts or grant admin.', confirm: 'Make adviser', destructive: true }];
+  }
+  return [
+    { patch: { role: 'member' }, title: `Make ${name} a member?`, body: 'They lose adviser access immediately.', confirm: 'Make member', destructive: true },
+    // Admin is reserved: only an admin can grant it.
+    ...(viewer === 'admin'
+      ? [{ patch: { role: 'admin' as const }, title: `Make ${name} an admin?`, body: 'Admins can do everything advisers can, and can also change admin accounts and grant admin.', confirm: 'Make admin' }]
+      : []),
+  ];
+}
+
+function actionsFor(d: MemberDetail, name: string, viewer: Role): Action[] {
+  const m = d.member;
   // Same rule as the server: not-yet-started shifts still marked assigned (history is capped at 100, newest first).
   const now = manilaNow();
   const upcoming = d.assignments.filter((a) => a.status === 'assigned' && a.startAt > now).length;
   return [
-    m.role === 'member'
-      ? { patch: { role: 'adviser' }, title: `Make ${name} an adviser?`, body: 'Advisers can manage members, events, assignments, settings and the audit log.', confirm: 'Make adviser' }
-      : { patch: { role: 'member' }, title: `Make ${name} a member?`, body: `They lose ${ROLE_LABEL[m.role].toLowerCase()} access immediately.`, confirm: 'Make member', destructive: true },
+    ...roleActions(m, name, viewer),
     m.status === 'active'
       ? {
           patch: { status: 'inactive' },
@@ -65,7 +76,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-function Profile({ selfId }: { selfId: number }) {
+function Profile({ viewer }: { viewer: { id: number; role: Role } }) {
   const id = Number(useSearchParams().get('id')) || null;
   const { data, isLoading, isError } = useMember(id);
   const update = useUpdateMember(id ?? 0);
@@ -102,9 +113,12 @@ function Profile({ selfId }: { selfId: number }) {
             {m.erasedAt ? `Personal data erased on request, ${m.erasedAt.slice(0, 10)}. Service records are kept without a name.` : m.email}
           </p>
         </div>
-        {!m.erasedAt && (
+        {!m.erasedAt && m.role === 'admin' && !canChange(m, viewer) && m.id !== viewer.id && (
+          <p className="text-sm text-muted-foreground">Only an admin can change an admin account.</p>
+        )}
+        {!m.erasedAt && canChange(m, viewer) && (
           <div className="flex flex-wrap gap-2">
-            {actionsFor(data, name, m.id === selfId).map((a) => (
+            {actionsFor(data, name, viewer.role).map((a) => (
               <Button key={a.confirm} variant={a.destructive ? 'outline' : 'default'} size="sm" onClick={() => setPending(a)}>
                 {a.confirm}
               </Button>
@@ -292,7 +306,7 @@ export default function MemberViewPage() {
       {(me) => (
         <AdviserShell me={me!} title="Member">
           <Suspense fallback={<Skeleton className="h-96" />}>
-            <Profile selfId={me!.member!.id} />
+            <Profile viewer={me!.member!} />
           </Suspense>
         </AdviserShell>
       )}

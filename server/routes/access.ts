@@ -16,6 +16,7 @@ import type { AppEnv } from '../env';
 import { apiError } from '../errors';
 import { requireStaff } from '../middleware/auth';
 import { ensureMember } from '../services/access';
+import { adminGuard } from '../services/members';
 import { auditInsert } from '../services/audit';
 import { validate } from '../validate';
 
@@ -34,6 +35,11 @@ function toDTO(r: typeof ar.$inferSelect): AccessRequestDTO {
     note: r.note,
     createdAt: r.createdAt,
   };
+}
+
+/** Role of the member row for an access request's email, if one exists yet. */
+async function memberRole(db: ReturnType<typeof getDb>, email: string) {
+  return (await db.select({ role: schema.members.role }).from(schema.members).where(eq(schema.members.email, email)).get())?.role;
 }
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -65,6 +71,8 @@ export const accessRequests = new Hono<AppEnv>()
   .post('/bulk', validate('json', BulkAccessInput), async (c) => {
     const { emails, role } = c.req.valid('json');
     const actor = c.get('member')!;
+    const refused = adminGuard(actor.role, null, role);
+    if (refused) return apiError(c, 403, 'FORBIDDEN', refused);
     const db = getDb(c.env);
     const { valid, invalid } = normalizeEmails(emails);
 
@@ -111,6 +119,8 @@ export const accessRequests = new Hono<AppEnv>()
     const db = getDb(c.env);
     const req = await db.select().from(ar).where(eq(ar.id, id)).get();
     if (!req) return apiError(c, 404, 'NOT_FOUND', 'Access request not found');
+    const refused = adminGuard(actor.role, await memberRole(db, req.email), role);
+    if (refused) return apiError(c, 403, 'FORBIDDEN', refused);
 
     const now = new Date().toISOString();
     await db.batch([
@@ -128,6 +138,9 @@ export const accessRequests = new Hono<AppEnv>()
     const db = getDb(c.env);
     const req = await db.select().from(ar).where(eq(ar.id, id)).get();
     if (!req) return apiError(c, 404, 'NOT_FOUND', 'Access request not found');
+    // Rejecting an admin's request would lock them out, so it's an admin-only change too.
+    const refused = adminGuard(actor.role, await memberRole(db, req.email));
+    if (refused) return apiError(c, 403, 'FORBIDDEN', refused);
 
     const now = new Date().toISOString();
     await db.batch([
