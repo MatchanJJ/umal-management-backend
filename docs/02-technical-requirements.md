@@ -130,7 +130,7 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | View published/completed events | ✅ | ✅ | ✅ |
 | Events CRUD, manual assignment, AssignAI, attendance | | ✅ | ✅ |
 | Access requests, members list/detail, role/status changes of members and advisers | | ✅ | ✅ |
-| Settings, terms, catalog | | ✅ | ✅ |
+| Settings, terms, catalog, teams, event tags | | ✅ | ✅ |
 | Fairness report, audit log | | ✅ | ✅ |
 | Grant admin; change an admin account (role, status, erase, access request) | | | ✅ |
 
@@ -162,8 +162,9 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | `PATCH /api/members/:id` `{ role?, status? }` | adviser | Role/status changes (audited, lock-out guards §5) |
 | `PUT /api/members/:id/teams` `{ teamIds }` | adviser | Replace a member's teams (audited `member.teams_change` with team names) |
 | `GET /api/teams?all` · `POST /api/teams` `{ name }` · `PATCH /api/teams/:id` `{ name?, active? }` | GET any (`all=1` adviser), write adviser | Teams (Ambassadors, Production, …). Names are unique, case-insensitive |
+| `GET /api/tags?all` · `POST /api/tags` `{ name }` · `PATCH /api/tags/:id` `{ name?, active? }` | GET any (`all=1` adviser), write adviser | Event tags (Video shoot, Photoshoot, …), each with how many events carry it. Names are unique, case-insensitive. Audited `tag.create` / `tag.update` |
 | `POST /api/members/:id/erase` `{ confirmEmail }` | adviser | Erase a member's personal data on request (RA 10173). Deactivates them, then scrubs their data in one batch; service records stay without a name. Not for advisers or yourself. |
-| `GET /api/events?status&from&to` · `POST /api/events` · `GET/PATCH /api/events/:id` · `POST /api/events/:id/cancel` | GET any, write adviser | Events with their shifts (each with `teamId`, `teamName`). `POST`/`PATCH` bodies carry `shifts: ShiftInput[]` (create/update/remove by id; see Schema §9 rules 2–3). Every shift needs a `teamId`; a new or re-teamed shift needs an active team (422). Members only get published/completed. |
+| `GET /api/events?status&from&to&tag` · `POST /api/events` · `GET/PATCH /api/events/:id` · `POST /api/events/:id/cancel` | GET any, write adviser | Events with their shifts (each with `teamId`, `teamName`) and `tags` (sorted by name). `POST`/`PATCH` bodies carry `shifts: ShiftInput[]` (create/update/remove by id; see Schema §9 rules 2–3). Every shift needs a `teamId`; a new or re-teamed shift needs an active team (422). `tagIds` is the event's full tag set (`POST` default none; `PATCH` leaves tags alone without it); see Schema §9 rule 10. `tag=<id>` lists only events with that tag. Members only get published/completed. |
 | `POST /api/events/:id/shifts/daily` `{ fromDate, toDate, startTime, endTime, requiredVolunteers, teamId }` | adviser | Helper: replaces the default shift with one shift per day, labelled `Day 1…n` (e.g. a summit 08:00–17:00 × 3 days) |
 | `GET /api/events/:id/roster` | adviser (members: names only for published) | Assignments grouped by shift + statuses + `version` |
 | `GET /api/events/:id/candidates?shiftId&search` | adviser | Active members of the shift's team with `Eligibility` for that shift (manual add). With `search`, other teams' members match too, marked `NOT_ON_TEAM`. |

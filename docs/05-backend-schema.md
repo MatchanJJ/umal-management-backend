@@ -44,6 +44,8 @@ erDiagram
   members ||--o{ events : creates
   events ||--|{ shifts : "has 1..n"
   teams ||--o{ shifts : "filled by"
+  events ||--o{ event_tag_links : tagged
+  event_tags ||--o{ event_tag_links : "used by"
   shifts ||--o{ assignments : staffs
   members ||--o{ assignments : serves
   ai_sessions ||--o{ ai_turns : has
@@ -232,6 +234,21 @@ CREATE TABLE shifts (
 CREATE INDEX shifts_event ON shifts(event_id, position);
 CREATE INDEX shifts_time ON shifts(start_at, end_at);
 
+-- ── Event tags ────────────────────────────────────────────────────────────
+-- Staff manage the list in Settings → Tags (Video shoot, Photoshoot, …). None seeded. An event can carry several.
+CREATE TABLE event_tags (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT COLLATE NOCASE NOT NULL UNIQUE,
+  active      INTEGER NOT NULL DEFAULT 1,        -- 0 = hidden from pickers; events keep it
+  created_at  TEXT NOT NULL
+);
+CREATE TABLE event_tag_links (
+  event_id  INTEGER NOT NULL REFERENCES events(id),
+  tag_id    INTEGER NOT NULL REFERENCES event_tags(id),
+  PRIMARY KEY (event_id, tag_id)
+);
+CREATE INDEX event_tag_links_tag ON event_tag_links(tag_id);
+
 CREATE TABLE assignments (
   id                    INTEGER PRIMARY KEY AUTOINCREMENT,
   event_id              INTEGER NOT NULL REFERENCES events(id),   -- denormalized from shift for queries
@@ -304,7 +321,7 @@ CREATE TABLE audit_log (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   actor_id      INTEGER REFERENCES members(id),   -- NULL = system
   action        TEXT NOT NULL,                    -- see §5
-  entity_type   TEXT NOT NULL,                    -- 'event' | 'assignment' | 'member' | 'access_request' | 'term' | 'settings' | 'catalog'
+  entity_type   TEXT NOT NULL,                    -- 'event' | 'assignment' | 'member' | 'access_request' | 'term' | 'settings' | 'catalog' | 'team' | 'tag'
   entity_id     INTEGER,
   data_json     TEXT NOT NULL DEFAULT '{}',
   created_at    TEXT NOT NULL
@@ -332,7 +349,7 @@ CREATE TABLE settings (
 | Assignment status | `assigned`, `attended`, `no_show`, `excused`, `cancelled` |
 | Assignment source | `ai`, `manual` |
 | Eligibility reason | `ALREADY_ON_SHIFT`, `NOT_ON_TEAM`, `DOUBLE_BOOKED`, `UNAVAILABLE`, `SCHEDULE_MISSING`, `CLASS_CONFLICT`, `PINNED_EXCLUDE` |
-| Audit actions | `access.approve`, `access.reject`, `access.bulk_approve`, `member.role_change`, `member.status_change`, `member.onboard`, `member.erase`, `member.teams_change`, `team.create`, `team.update`, `event.create`, `event.update`, `event.publish`, `event.cancel`, `shift.create`, `shift.update`, `shift.remove`, `assignment.create`, `assignment.override_conflict`, `assignment.cancel`, `assignment.cancel_request`, `assignment.cancel_request_reject`, `attendance.mark`, `term.create`, `term.activate`, `settings.update`, `catalog.update` |
+| Audit actions | `access.approve`, `access.reject`, `access.bulk_approve`, `member.role_change`, `member.status_change`, `member.onboard`, `member.erase`, `member.teams_change`, `team.create`, `team.update`, `tag.create`, `tag.update`, `event.create`, `event.update`, `event.publish`, `event.cancel`, `shift.create`, `shift.update`, `shift.remove`, `assignment.create`, `assignment.override_conflict`, `assignment.cancel`, `assignment.cancel_request`, `assignment.cancel_request_reject`, `attendance.mark`, `term.create`, `term.activate`, `settings.update`, `catalog.update` |
 
 ## 6. Settings keys (defaults)
 
@@ -456,3 +473,4 @@ Unavailability needs the day-segment split, so `services/hard-rule-audit.ts` che
 7. `class_entries` within one schedule must not overlap each other on the same weekday.
 8. Every roster/attendance/event/shift mutation goes through the `write_guards` + `events.version` batch pattern (TRD §8.5).
 9. Every shift write carries a `team_id` (Zod). A new shift, or one moved to another team, needs an active team (422); an existing shift keeps its team even after that team is deactivated.
+10. An event's tags are written as a full set (`tagIds`) in the same guarded batch as the event change. A tag being added must exist and be active (422); a tag the event already has stays even after it's turned off.

@@ -7,6 +7,14 @@ export const LocalDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 /** The team whose members fill the shift. */
 const TeamId = z.number().int().positive();
+/** Event tags (Video shoot, …); the full set the event should carry. */
+const TagIds = z.array(z.number().int().positive()).max(10);
+
+export type TagRef = { id: number; name: string };
+export type TagDTO = TagRef & { active: boolean; eventCount: number };
+const tagName = z.string().trim().min(1).max(40);
+export const TagInput = z.object({ name: tagName }).strict();
+export const TagPatch = z.object({ name: tagName, active: z.boolean() }).partial().strict();
 
 export const ShiftInput = z
   .object({
@@ -35,6 +43,7 @@ export const EventInput = z
     requiredVolunteers: z.number().int().min(1).max(200).optional(),
     teamId: TeamId.optional(),
     shifts: z.array(ShiftInput.omit({ id: true })).min(1).max(30).optional(),
+    tagIds: TagIds.default([]),
   })
   .strict()
   .refine((e) => e.shifts || (e.startAt && e.endAt && e.requiredVolunteers && e.teamId), {
@@ -51,6 +60,7 @@ export const EventPatch = z
     venue: details.venue,
     status: z.enum(['draft', 'published']).optional(),
     shifts: z.array(ShiftInput).min(1).max(30).optional(),
+    tagIds: TagIds.optional(),
     expectedVersion: z.number().int().min(0),
   })
   .strict();
@@ -74,6 +84,7 @@ export const EventListQuery = z.object({
   status: z.enum(EVENT_STATUS).optional(),
   from: isoDate.optional(),
   to: isoDate.optional(),
+  tag: z.coerce.number().int().positive().optional(),
 });
 
 /** `teamId` is null only for a shift whose team was never set (none after migration 0009). */
@@ -100,6 +111,7 @@ export type EventDTO = {
   cancelReason: string | null;
   version: number;
   shifts: ShiftDTO[];
+  tags: TagRef[]; // by name
 };
 
 /** Validation that Zod can't express (Schema §9 rule 2): returns a message, or null when the shift set is valid. */

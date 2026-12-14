@@ -66,6 +66,8 @@ export const AUDIT_ACTIONS = [
   'member.teams_change',
   'team.create',
   'team.update',
+  'tag.create',
+  'tag.update',
   'event.create',
   'event.update',
   'event.publish',
@@ -85,5 +87,5 @@ export const AUDIT_ACTIONS = [
   'catalog.update',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
-export const ENTITY_TYPES = ['event', 'assignment', 'member', 'access_request', 'term', 'settings', 'catalog', 'team'] as const;
+export const ENTITY_TYPES = ['event', 'assignment', 'member', 'access_request', 'term', 'settings', 'catalog', 'team', 'tag'] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];

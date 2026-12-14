@@ -71,6 +71,13 @@
       "when": 1797232253861,
       "tag": "0009_shift_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797246171288,
+      "tag": "0010_event_tags",
+      "breakpoints": true
     }
   ]
 }
