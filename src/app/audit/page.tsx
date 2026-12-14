@@ -7,7 +7,7 @@ import { AppGate } from '@/components/layout/AppGate';
 /** FR-30 / App Flow §9: filterable audit log. */
 export default function AuditPage() {
   return (
-    <AppGate require="adviser">
+    <AppGate require="staff">
       {(me) => (
         <AdviserShell me={me!} title="Audit log">
           <AuditTable />

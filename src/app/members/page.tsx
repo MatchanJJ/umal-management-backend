@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useCatalog, useMembers } from '@/lib/api';
 import type { MemberListQuery } from '../../../shared/api';
+import { isStaff, ROLE_LABEL, ROLES } from '../../../shared/enums';
 
 const ALL = 'all';
 const PAGE_SIZE = 25;
@@ -73,7 +74,7 @@ function Directory() {
         </div>
         <FilterSelect id="f-college" label="College" value={filters.college} options={(catalog.data?.colleges ?? []).map((c) => [c.code, c.code])} onChange={(v) => set({ college: v })} />
         <FilterSelect id="f-year" label="Year" value={filters.yearLevel} options={[1, 2, 3, 4, 5].map((y) => [String(y), `Year ${y}`])} onChange={(v) => set({ yearLevel: v ? Number(v) : undefined })} />
-        <FilterSelect id="f-role" label="Role" value={filters.role} options={[['member', 'Member'], ['adviser', 'Adviser']]} onChange={(v) => set({ role: v as Filters['role'] })} />
+        <FilterSelect id="f-role" label="Role" value={filters.role} options={ROLES.map((r) => [r, ROLE_LABEL[r]])} onChange={(v) => set({ role: v as Filters['role'] })} />
         <FilterSelect id="f-status" label="Status" value={filters.status} options={[['active', 'Active'], ['inactive', 'Inactive'], ['due', 'Due for erasure']]} onChange={(v) => set({ status: v as Filters['status'] })} />
         <FilterSelect
           id="f-schedule"
@@ -120,7 +121,7 @@ function Directory() {
                   <TableCell className="tabular-nums">{m.studentNumber ?? '—'}</TableCell>
                   <TableCell>{m.collegeCode ?? '—'}</TableCell>
                   <TableCell>{m.yearLevel ?? '—'}</TableCell>
-                  <TableCell>{m.role === 'adviser' ? <Badge>Adviser</Badge> : 'Member'}</TableCell>
+                  <TableCell>{isStaff(m.role) ? <Badge>{ROLE_LABEL[m.role]}</Badge> : 'Member'}</TableCell>
                   <TableCell>{!m.onboarded ? 'Not onboarded' : m.scheduleSubmitted ? 'Submitted' : <span className="text-destructive">Missing</span>}</TableCell>
                 </TableRow>
               ))}
@@ -158,7 +159,7 @@ function Directory() {
 /** App Flow §2: member directory with filters. */
 export default function MembersPage() {
   return (
-    <AppGate require="adviser">
+    <AppGate require="staff">
       {(me) => (
         <AdviserShell me={me!} title="Members">
           <Suspense fallback={<Skeleton className="h-64" />}>

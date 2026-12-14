@@ -1,14 +1,14 @@
 import { Hono } from 'hono';
 import { AuditQuery, type AuditItem } from '../../shared/api';
 import type { AppEnv } from '../env';
-import { requireAdviser } from '../middleware/auth';
+import { requireStaff } from '../middleware/auth';
 import { validate } from '../validate';
 
 /** Start of a Manila calendar day as the UTC ISO string audit rows are stored in. */
 const manilaDayStart = (day: string, plusDays = 0) => new Date(Date.parse(`${day}T00:00:00+08:00`) + plusDays * 86_400_000).toISOString();
 
 // FR-30 audit log (App Flow §9), newest first. `eventId` covers the event's own rows and its assignments' (Activity tab).
-export const audit = new Hono<AppEnv>().get('/', ...requireAdviser, validate('query', AuditQuery), async (c) => {
+export const audit = new Hono<AppEnv>().get('/', ...requireStaff, validate('query', AuditQuery), async (c) => {
   const D = c.env.DB;
   const q = c.req.valid('query');
   const binds: unknown[] = [];

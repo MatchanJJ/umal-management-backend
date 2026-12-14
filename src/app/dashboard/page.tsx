@@ -134,7 +134,7 @@ function NeedsAttendance() {
 
 export default function Dashboard() {
   return (
-    <AppGate require="adviser">
+    <AppGate require="staff">
       {(me) => (
         <AdviserShell
           me={me!}

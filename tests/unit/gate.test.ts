@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { gateDecision, homeFor, type GateRequirement } from '../../src/lib/gate';
 import type { MeState } from '../../src/lib/api';
 import type { MeResponse } from '../../shared/api';
+import type { Role } from '../../shared/enums';
 
-function me(over: Partial<MeResponse> & { role?: 'member' | 'adviser' } = {}): MeState {
+function me(over: Partial<MeResponse> & { role?: Role } = {}): MeState {
   const { role = 'member', ...rest } = over;
   return {
     kind: 'signed_in',
@@ -32,6 +33,7 @@ describe('homeFor', () => {
     ['onboarded before the notice existed', me({ privacyAcked: false }), '/privacy/'],
     ['member', me(), '/me/'],
     ['adviser', me({ role: 'adviser' }), '/dashboard/'],
+    ['admin', me({ role: 'admin' }), '/dashboard/'],
   ])('%s → %s', (_label, state, route) => {
     expect(homeFor(state)).toBe(route);
   });
@@ -53,11 +55,12 @@ describe('leaving onboarding', () => {
 describe('gateDecision', () => {
   const cases: [string, MeState, GateRequirement, ReturnType<typeof gateDecision>][] = [
     ['member page, member', me(), 'member', { kind: 'render' }],
-    ['adviser page, adviser', me({ role: 'adviser' }), 'adviser', { kind: 'render' }],
-    ['adviser page, member → 403', me(), 'adviser', { kind: 'forbidden' }],
+    ['adviser page, adviser', me({ role: 'adviser' }), 'staff', { kind: 'render' }],
+    ['staff page, admin', me({ role: 'admin' }), 'staff', { kind: 'render' }],
+    ['adviser page, member → 403', me(), 'staff', { kind: 'forbidden' }],
     ['any page, adviser', me({ role: 'adviser' }), 'onboarded', { kind: 'render' }],
-    ['adviser page, signed out → login', { kind: 'signed_out' }, 'adviser', { kind: 'redirect', to: '/login/' }],
-    ['adviser page, pending → pending', me({ accessStatus: 'pending', member: null }), 'adviser', { kind: 'redirect', to: '/access/pending/' }],
+    ['adviser page, signed out → login', { kind: 'signed_out' }, 'staff', { kind: 'redirect', to: '/login/' }],
+    ['adviser page, pending → pending', me({ accessStatus: 'pending', member: null }), 'staff', { kind: 'redirect', to: '/access/pending/' }],
     ['member page, not onboarded → onboarding', me({ onboarded: false }), 'member', { kind: 'redirect', to: '/onboarding/' }],
     ['pending page, pending', me({ accessStatus: 'pending', member: null }), 'pending', { kind: 'render' }],
     ['pending page, approved member → home', me(), 'pending', { kind: 'redirect', to: '/me/' }],
@@ -67,7 +70,7 @@ describe('gateDecision', () => {
     ['onboarding page, onboarded → home', me(), 'onboarding', { kind: 'redirect', to: '/me/' }],
     ['privacy page, not acknowledged', me({ onboarded: false, privacyAcked: false }), 'privacy', { kind: 'render' }],
     ['onboarding page, not acknowledged → privacy', me({ onboarded: false, privacyAcked: false }), 'onboarding', { kind: 'redirect', to: '/privacy/' }],
-    ['adviser page, existing adviser not acknowledged → privacy', me({ role: 'adviser', privacyAcked: false }), 'adviser', { kind: 'redirect', to: '/privacy/' }],
+    ['adviser page, existing adviser not acknowledged → privacy', me({ role: 'adviser', privacyAcked: false }), 'staff', { kind: 'redirect', to: '/privacy/' }],
     ['privacy page, acknowledged → onboarding', me({ onboarded: false }), 'privacy', { kind: 'redirect', to: '/onboarding/' }],
     ['router page (/), adviser → dashboard', me({ role: 'adviser' }), 'route', { kind: 'redirect', to: '/dashboard/' }],
   ];

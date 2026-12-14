@@ -65,6 +65,44 @@ describe('PATCH /api/members/:id', () => {
     }
   });
 
+  it('staff_can_switch_own_label_between_adviser_and_admin', async () => {
+    const me = await signIn(env, { role: 'adviser' });
+    const res = await call('PATCH', `/members/${me.memberId}`, { role: 'admin' }, me.headers);
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await res.json()).toMatchObject({ role: 'admin' });
+    // Same powers as an adviser.
+    for (const path of ['/members?pageSize=1', '/settings', '/audit', '/access-requests']) expect((await call('GET', path, undefined, me.headers)).status, path).toBe(200);
+    // Nothing else on yourself.
+    for (const body of [{ role: 'member' }, { status: 'inactive' }, { role: 'adviser', status: 'inactive' }]) {
+      expect((await call('PATCH', `/members/${me.memberId}`, body, me.headers)).status).toBe(403);
+    }
+    expect((await call('PATCH', `/members/${me.memberId}`, { role: 'adviser' }, me.headers)).status).toBe(200);
+    const audit = await env.DB.prepare(`SELECT data_json FROM audit_log WHERE action = 'member.role_change' AND entity_id = ?1 ORDER BY id`)
+      .bind(me.memberId)
+      .all<{ data_json: string }>();
+    expect(audit.results.map((r) => JSON.parse(r.data_json))).toEqual([
+      { from: 'adviser', to: 'admin' },
+      { from: 'admin', to: 'adviser' },
+    ]);
+  });
+
+  it('admins_count_as_staff_for_the_lock_out_guard', async () => {
+    const admin = await signIn(env, { role: 'admin' });
+    const adv = await signIn(env, { role: 'adviser' });
+    const caller = await signIn(env, { role: 'adviser' });
+    await env.DB.prepare(`UPDATE members SET status = 'inactive' WHERE role IN ('adviser', 'admin') AND id NOT IN (?1, ?2)`).bind(admin.memberId, adv.memberId).run();
+    try {
+      // An active admin remains, so the last adviser can go…
+      expect(await updateMember(getDb(env), caller.memberId!, adv.memberId!, { role: 'member' })).toMatchObject({ ok: true });
+      // …but then the admin is the last staff member.
+      for (const patch of [{ role: 'member' as const }, { status: 'inactive' as const }]) {
+        expect(await updateMember(getDb(env), caller.memberId!, admin.memberId!, patch)).toMatchObject({ ok: false, status: 409, code: 'LAST_ADVISER' });
+      }
+    } finally {
+      await env.DB.prepare(`UPDATE members SET status = 'active' WHERE role IN ('adviser', 'admin')`).run();
+    }
+  });
+
   it('role_change_audited', async () => {
     const m = await volunteer();
     const res = await call('PATCH', `/members/${m.id}`, { role: 'adviser' });

@@ -17,7 +17,7 @@ import { getDb } from '../db/client';
 import { averageHours, checkEligibility, daysBetween, scoreCandidate } from '../engine';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireAdviser, requireMember } from '../middleware/auth';
+import { requireStaff, requireMember } from '../middleware/auth';
 import { CreateAssignmentsInput, isLateCancelRequest } from '../../shared/assignments';
 import { ScoringWeights } from '../../shared/settings';
 import { manilaNow } from '../../shared/time';
@@ -124,7 +124,7 @@ export const events = new Hono<AppEnv>()
     return c.json(e);
   })
 
-  .post('/', ...requireAdviser, validate('json', EventInput), async (c) => {
+  .post('/', ...requireStaff, validate('json', EventInput), async (c) => {
     const input = c.req.valid('json');
     const shifts: NewShift[] = input.shifts ?? [
       { label: 'Main', startAt: input.startAt!, endAt: input.endAt!, requiredVolunteers: input.requiredVolunteers! },
@@ -149,7 +149,7 @@ export const events = new Hono<AppEnv>()
     return c.json(await readEvent(D, id), 201);
   })
 
-  .patch('/:id', ...requireAdviser, validate('param', IdParam), validate('json', EventPatch), async (c) => {
+  .patch('/:id', ...requireStaff, validate('param', IdParam), validate('json', EventPatch), async (c) => {
     const { id } = c.req.valid('param');
     const p = c.req.valid('json');
     const D = c.env.DB;
@@ -231,7 +231,7 @@ export const events = new Hono<AppEnv>()
   })
 
   // FR-13a daily helper: replaces the (unstaffed) shifts with one shift per day, "Day 1…n".
-  .post('/:id/shifts/daily', ...requireAdviser, validate('param', IdParam), validate('json', DailyShiftsInput), async (c) => {
+  .post('/:id/shifts/daily', ...requireStaff, validate('param', IdParam), validate('json', DailyShiftsInput), async (c) => {
     const { id } = c.req.valid('param');
     const d = c.req.valid('json');
     const D = c.env.DB;
@@ -267,7 +267,7 @@ export const events = new Hono<AppEnv>()
   })
 
   // Cancel (any non-final state): all active assignments are cancelled with the reason (App Flow §5).
-  .post('/:id/cancel', ...requireAdviser, validate('param', IdParam), validate('json', CancelEventInput), async (c) => {
+  .post('/:id/cancel', ...requireStaff, validate('param', IdParam), validate('json', CancelEventInput), async (c) => {
     const { id } = c.req.valid('param');
     const { reason, expectedVersion } = c.req.valid('json');
     const D = c.env.DB;
@@ -335,17 +335,17 @@ export const events = new Hono<AppEnv>()
   })
 
   // Start or resume this adviser's AssignAI session (App Flow §7.2).
-  .post('/:id/ai-sessions', ...requireAdviser, validate('param', IdParam), (c) => startSession(c, c.req.valid('param').id))
+  .post('/:id/ai-sessions', ...requireStaff, validate('param', IdParam), (c) => startSession(c, c.req.valid('param').id))
 
   // TRD §8.5: the only route that creates assignments (manual adds and AI approvals).
-  .post('/:id/assignments', ...requireAdviser, validate('param', IdParam), validate('json', CreateAssignmentsInput), async (c) => {
+  .post('/:id/assignments', ...requireStaff, validate('param', IdParam), validate('json', CreateAssignmentsInput), async (c) => {
     const r = await writeAssignments(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, c.req.valid('json'));
     if (!r.ok) return apiError(c, r.status, r.code, r.message, r.details);
     return c.json({ created: r.created, version: r.version }, 201);
   })
 
   // Manual-add dialog (App Flow §6): every active member with their eligibility and score for one shift.
-  .get('/:id/candidates', ...requireAdviser, validate('param', IdParam), validate('query', CandidatesQuery), async (c) => {
+  .get('/:id/candidates', ...requireStaff, validate('param', IdParam), validate('query', CandidatesQuery), async (c) => {
     const { id } = c.req.valid('param');
     const { shiftId, search, weights } = c.req.valid('query');
     const loaded = await loadCandidates(getDb(c.env), id, { shiftIds: [shiftId] });

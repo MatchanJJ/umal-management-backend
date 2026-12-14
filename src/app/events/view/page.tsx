@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useCancelEvent, useEvent, usePatchEvent, useRoster } from '@/lib/api';
 import { shiftWhen } from '@/lib/format';
+import { isStaff } from '../../../../shared/enums';
 import type { EventDTO } from '../../../../shared/events';
 
 function CancelDialog({ event, open, onClose }: { event: EventDTO; open: boolean; onClose: () => void }) {
@@ -183,7 +184,7 @@ export default function EventViewPage() {
       {(me) => (
         <AppShell me={me!} title="Event">
           <Suspense fallback={<Skeleton className="h-96" />}>
-            <View adviser={me!.member!.role === 'adviser'} />
+            <View adviser={isStaff(me!.member!.role)} />
           </Suspense>
         </AppShell>
       )}

@@ -49,7 +49,7 @@ Monthly cost: ₱0 (free tiers). If something starts asking for payment, read §
 |---|---|
 | `BETTER_AUTH_SECRET` | Signs sign-in sessions. Changing it signs everyone out. |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
-| `BOOTSTRAP_ADVISER_EMAIL` | This email always gets in as an adviser, even if every other adviser is locked out. Keep it pointed at a current adviser. |
+| `BOOTSTRAP_ADVISER_EMAIL` | This email always gets in as staff, even if every other adviser is locked out. Keep it pointed at a current adviser. To be labelled Admin instead (same powers), open **Members**, then your own profile, and choose **Switch to Admin**. |
 | `GEMINI_API_KEY` | AssignAI primary |
 | `GROQ_API_KEY` | AssignAI fallback |
 
@@ -70,6 +70,7 @@ Plain (non-secret) values such as `GOOGLE_CLIENT_ID` and `BETTER_AUTH_URL` live 
 - **Normal deploy:** merge a PR into `main`. CI (`.github/workflows/ci.yml`) runs lint, typecheck, unit/API tests and the Playwright e2e suite. If all pass, it applies new D1 migrations to `umal-prod`, then deploys. Pushing any other branch deploys to preview the same way.
 - **A failed deploy changes nothing in production.** Open the run in GitHub Actions. If the e2e job failed, download the `playwright-traces` artifact and open it with `pnpm exec playwright show-trace <file>`.
 - **Roll back bad code:** Cloudflare dashboard → Pages → umal-management → Deployments → pick the last good production deployment → **Rollback**. This rolls back code only. Database migrations are not undone, so a migration that dropped or changed data needs a restore (§5).
+- **Migrations that rebuild a table** (e.g. `0007_admin_role.sql`, which rebuilds `members` and `access_requests`): note the time before you merge. If the deploy goes wrong, restore to that minute with Time Travel (§5.1).
 - **Make a secret change take effect:** Pages only picks up changed secrets on the next deployment. Re-run the latest `ci` workflow on `main` (Actions → ci → latest `main` run → Re-run all jobs).
 
 ## 4. Rotating keys

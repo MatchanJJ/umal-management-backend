@@ -6,7 +6,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireAdviser, requireMember } from '../middleware/auth';
+import { requireStaff, requireMember } from '../middleware/auth';
 import { auditInsert } from '../services/audit';
 import { overlappingTerm } from '../services/terms';
 import { validate } from '../validate';
@@ -21,7 +21,7 @@ export const terms = new Hono<AppEnv>()
     return c.json(rows.map(toTermDTO));
   })
 
-  .post('/', ...requireAdviser, validate('json', TermInput), async (c) => {
+  .post('/', ...requireStaff, validate('json', TermInput), async (c) => {
     const input = c.req.valid('json');
     const db = getDb(c.env);
     const clash = await overlappingTerm(db, input.startDate, input.endDate);
@@ -34,7 +34,7 @@ export const terms = new Hono<AppEnv>()
     return c.json(toTermDTO(row), 201);
   })
 
-  .patch('/:id', ...requireAdviser, validate('param', IdParam), validate('json', TermPatch), async (c) => {
+  .patch('/:id', ...requireStaff, validate('param', IdParam), validate('json', TermPatch), async (c) => {
     const { id } = c.req.valid('param');
     const patch = c.req.valid('json');
     const db = getDb(c.env);
@@ -54,7 +54,7 @@ export const terms = new Hono<AppEnv>()
     return c.json(toTermDTO(row));
   })
 
-  .post('/:id/activate', ...requireAdviser, validate('param', IdParam), async (c) => {
+  .post('/:id/activate', ...requireStaff, validate('param', IdParam), async (c) => {
     const { id } = c.req.valid('param');
     const db = getDb(c.env);
     if (!(await db.select({ id: t.id }).from(t).where(eq(t.id, id)).get())) {

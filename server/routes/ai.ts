@@ -13,7 +13,7 @@ import { getDb } from '../db/client';
 import { allocateShifts, daysBetween, segments, type ShiftsAllocation } from '../engine';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireAdviser } from '../middleware/auth';
+import { requireStaff } from '../middleware/auth';
 import { loadCandidates, type Loaded } from '../services/candidate-loader';
 import { validate } from '../validate';
 
@@ -153,7 +153,7 @@ export async function startSession(c: Context<AppEnv>, eventId: number): Promise
 }
 
 export const aiSessions = new Hono<AppEnv>()
-  .use(...requireAdviser)
+  .use(...requireStaff)
 
   .get('/:id', validate('param', IdParam), async (c) => {
     const s = await c.env.DB.prepare(`SELECT * FROM ai_sessions WHERE id = ?1`).bind(c.req.valid('param').id).first<SessionRow>();

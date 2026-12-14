@@ -14,7 +14,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireAdviser } from '../middleware/auth';
+import { requireStaff } from '../middleware/auth';
 import { ensureMember } from '../services/access';
 import { auditInsert } from '../services/audit';
 import { validate } from '../validate';
@@ -43,7 +43,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 }
 
 export const accessRequests = new Hono<AppEnv>()
-  .use(...requireAdviser)
+  .use(...requireStaff)
 
   .get('/', validate('query', AccessListQuery), async (c) => {
     const { status, page, pageSize } = c.req.valid('query');

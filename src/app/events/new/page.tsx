@@ -6,7 +6,7 @@ import { AdviserShell } from '@/components/layout/AdviserShell';
 
 export default function NewEventPage() {
   return (
-    <AppGate require="adviser">
+    <AppGate require="staff">
       {(me) => (
         <AdviserShell me={me!} title="New event">
           <EventForm />

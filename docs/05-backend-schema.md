@@ -98,7 +98,7 @@ CREATE TABLE access_requests (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
   status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
-  role          TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('member','adviser')),
+  role          TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('member','adviser','admin')),
   source        TEXT NOT NULL CHECK (source IN ('sign_in','bulk')),
   decided_by    INTEGER REFERENCES members(id),
   decided_at    TEXT,
@@ -111,7 +111,7 @@ CREATE TABLE members (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id         TEXT NOT NULL UNIQUE REFERENCES user(id),
   email           TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  role            TEXT NOT NULL CHECK (role IN ('member','adviser')),
+  role            TEXT NOT NULL CHECK (role IN ('member','adviser','admin')),  -- adviser and admin: same powers
   status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
   first_name      TEXT,
   last_name       TEXT,

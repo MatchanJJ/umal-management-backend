@@ -1,13 +1,14 @@
 import { asc, eq } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
+import { isStaff } from '../../shared/enums';
 import type { CatalogResponse } from '../../shared/profile';
 import { CollegeInput, CollegePatch, CourseInput, CoursePatch } from '../../shared/settings';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireAdviser, requireApproved, requireSession } from '../middleware/auth';
+import { requireStaff, requireApproved, requireSession } from '../middleware/auth';
 import { auditInsert } from '../services/audit';
 import { validate } from '../validate';
 
@@ -27,7 +28,7 @@ function conflict(c: Context<AppEnv>) {
 export const catalog = new Hono<AppEnv>()
   .get('/', requireSession, requireApproved, validate('query', ListQuery), async (c) => {
     const all = c.req.valid('query').all === '1';
-    if (all && c.get('member')!.role !== 'adviser') return apiError(c, 403, 'FORBIDDEN', 'Advisers only');
+    if (all && !isStaff(c.get('member')!.role)) return apiError(c, 403, 'FORBIDDEN', 'Staff only');
     const db = getDb(c.env);
     const [colleges, courses] = await db.batch([
       db.select().from(schema.colleges).where(all ? undefined : eq(schema.colleges.active, true)).orderBy(asc(schema.colleges.code)),
@@ -47,7 +48,7 @@ export const catalog = new Hono<AppEnv>()
     return c.json(body);
   })
 
-  .post('/colleges', ...requireAdviser, validate('json', CollegeInput), async (c) => {
+  .post('/colleges', ...requireStaff, validate('json', CollegeInput), async (c) => {
     const input = c.req.valid('json');
     const db = getDb(c.env);
     try {
@@ -60,7 +61,7 @@ export const catalog = new Hono<AppEnv>()
     }
   })
 
-  .patch('/colleges/:id', ...requireAdviser, validate('param', IdParam), validate('json', CollegePatch), async (c) => {
+  .patch('/colleges/:id', ...requireStaff, validate('param', IdParam), validate('json', CollegePatch), async (c) => {
     const { id } = c.req.valid('param');
     const patch = c.req.valid('json');
     const db = getDb(c.env);
@@ -77,7 +78,7 @@ export const catalog = new Hono<AppEnv>()
     }
   })
 
-  .post('/courses', ...requireAdviser, validate('json', CourseInput), async (c) => {
+  .post('/courses', ...requireStaff, validate('json', CourseInput), async (c) => {
     const input = c.req.valid('json');
     const db = getDb(c.env);
     if (!(await db.select({ id: schema.colleges.id }).from(schema.colleges).where(eq(schema.colleges.id, input.collegeId)).get())) {
@@ -93,7 +94,7 @@ export const catalog = new Hono<AppEnv>()
     }
   })
 
-  .patch('/courses/:id', ...requireAdviser, validate('param', IdParam), validate('json', CoursePatch), async (c) => {
+  .patch('/courses/:id', ...requireStaff, validate('param', IdParam), validate('json', CoursePatch), async (c) => {
     const { id } = c.req.valid('param');
     const patch = c.req.valid('json');
     const db = getDb(c.env);

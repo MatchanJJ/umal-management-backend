@@ -50,6 +50,13 @@
       "when": 1797018314394,
       "tag": "0006_members_erased_at",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797225059580,
+      "tag": "0007_admin_role",
+      "breakpoints": true
     }
   ]
 }

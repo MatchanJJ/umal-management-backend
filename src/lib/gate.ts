@@ -1,4 +1,5 @@
 // App Flow §1 entry gate, as pure functions so the routing rules are unit-tested.
+import { isStaff } from '../../shared/enums';
 import type { MeState } from './api';
 
 /**
@@ -7,14 +8,14 @@ import type { MeState } from './api';
  * - `pending` / `rejected`: the access status screens
  * - `privacy`: approved but hasn't acknowledged the privacy notice
  * - `onboarding`: approved but not yet onboarded
- * - `onboarded`: any onboarded role; `member` / `adviser`: that role only (other roles get a 403 page)
+ * - `onboarded`: any onboarded role; `member` / `staff`: that only (others get a 403 page). Staff = adviser or admin.
  * - `route`: never renders; sends everyone to their home (used by `/`)
  */
-export type GateRequirement = 'signed_out' | 'pending' | 'rejected' | 'privacy' | 'onboarding' | 'onboarded' | 'member' | 'adviser' | 'route';
+export type GateRequirement = 'signed_out' | 'pending' | 'rejected' | 'privacy' | 'onboarding' | 'onboarded' | 'member' | 'staff' | 'route';
 
 export type GateDecision = { kind: 'render' } | { kind: 'redirect'; to: string } | { kind: 'forbidden' };
 
-type GateState = 'signed_out' | 'pending' | 'rejected' | 'privacy' | 'onboarding' | 'member' | 'adviser';
+type GateState = 'signed_out' | 'pending' | 'rejected' | 'privacy' | 'onboarding' | 'member' | 'staff';
 
 function stateOf(s: MeState): GateState {
   if (s.kind === 'signed_out') return 'signed_out';
@@ -24,7 +25,7 @@ function stateOf(s: MeState): GateState {
   // Before onboarding (consent before collection), and once for anyone onboarded before the notice existed.
   if (!me.privacyAcked) return 'privacy';
   if (!me.onboarded) return 'onboarding';
-  return me.member.role;
+  return isStaff(me.member.role) ? 'staff' : 'member';
 }
 
 const HOME: Record<GateState, string> = {
@@ -34,7 +35,7 @@ const HOME: Record<GateState, string> = {
   privacy: '/privacy/',
   onboarding: '/onboarding/',
   member: '/me/',
-  adviser: '/dashboard/',
+  staff: '/dashboard/',
 };
 
 export function homeFor(s: MeState): string {
@@ -48,16 +49,16 @@ export function gateDecision(s: MeState, req: GateRequirement): GateDecision {
     case 'route':
       return home;
     case 'onboarded':
-      return state === 'member' || state === 'adviser' ? { kind: 'render' } : home;
+      return state === 'member' || state === 'staff' ? { kind: 'render' } : home;
     case 'onboarding':
       if (state === 'onboarding') return { kind: 'render' };
       // Just finished onboarding (App Flow §2): straight to the schedule if the active term still needs one.
       if (state === 'member' && s.kind === 'signed_in' && s.me.activeTerm && !s.me.scheduleSubmitted) return { kind: 'redirect', to: '/me/schedule/' };
       return home;
     case 'member':
-    case 'adviser':
+    case 'staff':
       if (state === req) return { kind: 'render' };
-      return state === 'member' || state === 'adviser' ? { kind: 'forbidden' } : home;
+      return state === 'member' || state === 'staff' ? { kind: 'forbidden' } : home;
     default:
       return state === req ? { kind: 'render' } : home;
   }

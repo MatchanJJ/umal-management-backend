@@ -17,7 +17,8 @@ export type Env = {
   ENV: 'local' | 'test' | 'preview' | 'production';
 };
 
-export type Role = 'member' | 'adviser';
+export type { Role } from '../shared/enums';
+import type { Role } from '../shared/enums';
 
 /** Set on `c.var.member` by the auth middleware chain (Task 1.3). */
 export type MemberCtx = {

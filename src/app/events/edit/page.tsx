@@ -19,7 +19,7 @@ function Edit() {
 
 export default function EditEventPage() {
   return (
-    <AppGate require="adviser">
+    <AppGate require="staff">
       {(me) => (
         <AdviserShell me={me!} title="Edit event">
           <Suspense fallback={<Skeleton className="h-96 max-w-3xl" />}>

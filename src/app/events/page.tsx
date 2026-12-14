@@ -9,6 +9,7 @@ import { AppShell } from '@/components/layout/MemberShell';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useEvents } from '@/lib/api';
+import { isStaff } from '../../../shared/enums';
 import type { EventDTO } from '../../../shared/events';
 
 function Events({ adviser }: { adviser: boolean }) {
@@ -44,7 +45,7 @@ export default function EventsPage() {
     <AppGate require="onboarded">
       {(me) => (
         <AppShell me={me!} title="Events">
-          <Events adviser={me!.member!.role === 'adviser'} />
+          <Events adviser={isStaff(me!.member!.role)} />
         </AppShell>
       )}
     </AppGate>
