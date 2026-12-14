@@ -28,9 +28,12 @@ export function EventForm({ event }: { event?: EventDTO }) {
   const [title, setTitle] = useState(event?.title ?? '');
   const [venue, setVenue] = useState(event?.venue ?? '');
   const [description, setDescription] = useState(event?.description ?? '');
-  const [picked, setShifts] = useState<ShiftsValue>(() =>
-    event ? { ...emptyShifts(), mode: 'custom', custom: event.shifts } : emptyShifts(),
-  );
+  const [picked, setShifts] = useState<ShiftsValue>(() => {
+    if (!event) return emptyShifts();
+    // Switching an event to Daily block keeps its first shift's team.
+    const empty = emptyShifts();
+    return { ...empty, mode: 'custom', daily: { ...empty.daily, teamId: event.shifts[0]?.teamId ?? null }, custom: event.shifts };
+  });
   // Shifts without a team get Ambassadors (or the first active team) once the teams load.
   const fallback = Number(defaultTeam(teams.data)) || null;
   const shifts = withTeam(picked, fallback);
