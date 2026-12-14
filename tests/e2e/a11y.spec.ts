@@ -79,8 +79,12 @@ test('adviser_screens', async ({ page, browser }) => {
     await audit(page, `/events/view/ ${tab} tab`, false);
   }
   await page.goto('/settings/');
-  for (const tab of ['Teams', 'Tags']) {
+  for (const tab of ['Teams', 'Tags', 'Roles']) {
     await page.getByRole('tab', { name: tab }).click();
     await audit(page, `/settings/ ${tab} tab`, false);
   }
+  await page.getByRole('button', { name: 'New role' }).click();
+  await page.getByRole('switch', { name: 'Create and edit events' }).click();
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  await audit(page, '/settings/ new role dialog', false);
 });

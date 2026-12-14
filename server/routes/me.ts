@@ -10,6 +10,7 @@ import { apiError } from '../errors';
 import { requireApproved, requireMember, requireSession } from '../middleware/auth';
 import { ensureMember, isBootstrapAdviser, rerequestAt, type MemberRow } from '../services/access';
 import { auditInsert, auditStmt } from '../services/audit';
+import { accessFor, NO_ACCESS } from '../services/permissions';
 import { validate } from '../validate';
 import { hoursBetween, manilaNow } from '../../shared/time';
 import { CancelAssignmentInput, isLateCancelRequest } from '../../shared/assignments';
@@ -60,15 +61,16 @@ export const me = new Hono<AppEnv>().get('/', async (c) => {
 
   const accessStatus = request?.status ?? (member || isBootstrapAdviser(user.email, c.env) ? 'approved' : 'pending');
 
-  let scheduleSubmitted = false;
-  if (member && activeTerm) {
-    const sched = await db
-      .select({ id: schema.classSchedules.id })
-      .from(schema.classSchedules)
-      .where(and(eq(schema.classSchedules.memberId, member.id), eq(schema.classSchedules.termId, activeTerm.id)))
-      .get();
-    scheduleSubmitted = !!sched;
-  }
+  const [sched, access] = await Promise.all([
+    member && activeTerm
+      ? db
+          .select({ id: schema.classSchedules.id })
+          .from(schema.classSchedules)
+          .where(and(eq(schema.classSchedules.memberId, member.id), eq(schema.classSchedules.termId, activeTerm.id)))
+          .get()
+      : undefined,
+    member ? accessFor(c.env.DB, member) : NO_ACCESS,
+  ]);
 
   const body: MeResponse = {
     user: { id: user.id, email: user.email, name: user.name, image: user.image ?? null },
@@ -77,8 +79,9 @@ export const me = new Hono<AppEnv>().get('/', async (c) => {
     onboarded: !!member?.onboardedAt,
     privacyAcked: !!member?.privacyAckAt,
     member: member ? toMemberDTO(member) : null,
+    access,
     activeTerm: activeTerm ? toTermDTO(activeTerm) : null,
-    scheduleSubmitted,
+    scheduleSubmitted: !!sched,
   };
   return c.json(body);
 })

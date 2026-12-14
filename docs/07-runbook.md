@@ -193,7 +193,7 @@ The privacy notice lets members ask for their data to be deleted. To do it:
 What happens:
 
 - They're deactivated, which frees their upcoming shifts, and they're signed out.
-- Their name, email, student number, profile, class schedules, unavailability, access requests and the reasons they gave for cancelling are removed. This includes those reasons in the audit log.
+- Their name, email, student number, profile, class schedules, unavailability, teams, lead roles, access requests and the reasons they gave for cancelling are removed. This includes those reasons in the audit log.
 - Past assignments, hours and attendance stay, under "Erased member", so term reports still add up.
 - If they sign in with Google again later, they arrive as a new access request.
 
@@ -204,6 +204,20 @@ What it doesn't reach:
 - **Weekly backups** keep the old data until the 30-day artifact expires (§5). Don't restore a backup from before an erasure without erasing that member again.
 - **AssignAI chat text** an adviser typed, if it named the member, is kept with the event.
 
-## 10. Known gaps
+## 10. Setting up a lead role
+
+A lead role lets a member run part of the work without being an adviser, for example a Production Lead who staffs their own team. **Leads can't use these powers yet;** they switch on in the next updates. You can set roles up now.
+
+1. **Settings → Teams:** check the team exists (Production is there from the start) and that its members are in it (each member's profile → Teams).
+2. **Settings → Tags:** add the tags the lead should cover, like *Video shoot* and *Photoshoot*. Put them on events in the event form.
+3. **Settings → Roles → New role:**
+   - **Can staff:** add a rule per team. *Production · Any event* lets them staff Production shifts everywhere; *Ambassadors · Video shoot* lets them staff ambassador shifts only on events tagged Video shoot.
+   - **Mark attendance** and **Use AssignAI** apply only to the shifts they can staff. AssignAI uses the same daily free quota as everyone (§7).
+   - **Create and edit events:** tick the tags they may use. They can only edit an event when every one of its tags is ticked, so tagging your own event *Video shoot* doesn't hand it over.
+4. **Members → their profile → Lead roles:** tick the role and save. Only members can hold roles; advisers and admins can already do everything.
+
+Turning a role off in Settings → Roles takes its powers away from everyone who has it. Approving "can't make it" requests, members, access, settings, reports and the audit log always stay with advisers and admins.
+
+## 11. Known gaps
 
 - **Data retention:** nothing erases old data automatically. An adviser has to work through the Due for erasure list (§9) each term.

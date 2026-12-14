@@ -17,7 +17,8 @@ import * as schema from '../db/schema';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
 import { requireStaff } from '../middleware/auth';
-import { eraseMember, setMemberTeams, updateMember } from '../services/members';
+import { eraseMember, setMemberLinks, updateMember } from '../services/members';
+import { MemberLeadRolesInput, type LeadRoleRef } from '../../shared/lead-roles';
 import { validate } from '../validate';
 import { toMemberDTO } from './me';
 
@@ -87,7 +88,7 @@ export const members = new Hono<AppEnv>()
     ]);
     if (!m) return apiError(c, 404, 'NOT_FOUND', 'Member not found');
     const termId = term?.id ?? 0;
-    const [names, stats, history, teams] = await D.batch([
+    const [names, stats, history, teams, leadRoles] = await D.batch([
       D.prepare(
         `SELECT (SELECT code FROM colleges WHERE id = ?1) AS collegeCode, (SELECT name FROM courses WHERE id = ?2) AS courseName,
                 EXISTS (SELECT 1 FROM class_schedules WHERE member_id = ?3 AND term_id = ?4) AS scheduleSubmitted`,
@@ -106,6 +107,7 @@ export const members = new Hono<AppEnv>()
          WHERE a.member_id = ?1 ORDER BY s.start_at DESC LIMIT 100`,
       ).bind(id),
       D.prepare(`SELECT t.id, t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.member_id = ?1 ORDER BY t.name`).bind(id),
+      D.prepare(`SELECT r.id, r.name FROM member_lead_roles mr JOIN lead_roles r ON r.id = mr.role_id WHERE mr.member_id = ?1 ORDER BY r.name`).bind(id),
     ]);
     const n = names.results[0] as { collegeCode: string | null; courseName: string | null; scheduleSubmitted: number };
     const st = stats.results[0] as MemberStats;
@@ -118,6 +120,7 @@ export const members = new Hono<AppEnv>()
       stats: { ...st, hours: Math.round(st.hours * 100) / 100 },
       assignments: history.results as MemberHistoryItem[],
       teams: teams.results as TeamRef[],
+      leadRoles: leadRoles.results as LeadRoleRef[],
     };
     return c.json(body);
   })
@@ -127,8 +130,12 @@ export const members = new Hono<AppEnv>()
     return r.ok ? c.json(r.member) : apiError(c, r.status, r.code, r.message);
   })
   .put('/:id/teams', validate('param', IdParam), validate('json', MemberTeamsInput), async (c) => {
-    const r = await setMemberTeams(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, c.req.valid('json').teamIds);
-    return r.ok ? c.json(r.teams) : apiError(c, r.status, r.code, r.message);
+    const r = await setMemberLinks(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, 'teams', c.req.valid('json').teamIds);
+    return r.ok ? c.json(r.items) : apiError(c, r.status, r.code, r.message);
+  })
+  .put('/:id/lead-roles', validate('param', IdParam), validate('json', MemberLeadRolesInput), async (c) => {
+    const r = await setMemberLinks(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, 'leadRoles', c.req.valid('json').roleIds);
+    return r.ok ? c.json(r.items as LeadRoleRef[]) : apiError(c, r.status, r.code, r.message);
   })
   // RA 10173 erasure on request: irreversible, so the adviser retypes the member's email.
   .post('/:id/erase', validate('param', IdParam), validate('json', EraseMemberInput), async (c) => {

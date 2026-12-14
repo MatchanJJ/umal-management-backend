@@ -48,11 +48,11 @@ flowchart TD
 | `/events/view?id=` | all | Event detail. Adviser tabs: **Roster** · **AssignAI** · **Attendance** · **Activity** |
 | `/events/edit?id=` | adviser | Edit event |
 | `/members` | adviser | Directory with filters (college, year, role, status, schedule submitted) |
-| `/members/view?id=` | adviser | Profile, term stats, teams (tick and save), assignment history, role/status actions |
+| `/members/view?id=` | adviser | Profile, term stats, teams and lead roles (tick and save; members only), assignment history, role/status actions |
 | `/access` | adviser | Access queue: Pending · Approved · Rejected · **Bulk pre-approve** |
 | `/reports/fairness` | adviser | Term and team selectors, metrics, distribution chart, never-assigned list, CSV |
 | `/audit` | adviser | Filterable log |
-| `/settings` | adviser | General · Terms · Teams · Tags · Colleges & Courses · Scoring · AI |
+| `/settings` | adviser | General · Terms · Teams · Tags · Roles · Colleges & Courses · Scoring · AI |
 
 **Navigation**
 - **Advisers:** left sidebar (desktop) or bottom sheet menu (mobile) with Dashboard, Events, Members, Access (badge = pending count), Reports, Audit, Settings.
@@ -246,6 +246,7 @@ sequenceDiagram
 | Terms | List, create, edit dates, **Activate** (confirm dialog: "Members will be asked to submit schedules for this term") |
 | Teams | Add, rename, turn on/off. Shows active members per team. A turned-off team is hidden from pickers; its members keep it |
 | Tags | Event tags: add, rename, turn on/off. Shows how many events carry each. A turned-off tag is hidden from the event form; events keep it |
+| Roles | Lead roles (e.g. Production Lead): **New role** / edit opens a dialog with the name, **Can staff** rules (team × any event or a tag), switches for marking attendance and using AssignAI on those shifts, and **Create and edit events** with the event tags it covers. Each role shows its rules in a sentence and its active member count; the switch turns it off for everyone. Roles grant no powers yet (runbook §10) |
 | Colleges & Courses | Table with code, name, active; course sub-table per college |
 | Scoring | Weights for load, recency and reliability (0–10, step 0.5), the load unit in hours (default 4), and a live preview of the top 10 for a chosen upcoming shift |
 | AI | Turns per hour per user, provider status (last error, p50 latency from `ai_turns`) |

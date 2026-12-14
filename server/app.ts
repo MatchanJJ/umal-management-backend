@@ -13,6 +13,7 @@ import { events } from './routes/events';
 import { me } from './routes/me';
 import { members } from './routes/members';
 import { tags } from './routes/tags';
+import { leadRoles } from './routes/lead-roles';
 import { teams } from './routes/teams';
 import { reports } from './routes/reports';
 import { settings } from './routes/settings';
@@ -44,6 +45,7 @@ export const routes = app
   .route('/members', members)
   .route('/teams', teams)
   .route('/tags', tags)
+  .route('/lead-roles', leadRoles)
   .route('/events', events)
   .route('/events', attendance)
   .route('/assignments', assignments)

@@ -159,6 +159,7 @@ export async function eraseMember(db: Db, actorId: number, targetId: number, con
     D.prepare(`DELETE FROM class_schedules WHERE member_id = ?1`).bind(targetId),
     D.prepare(`DELETE FROM unavailability WHERE member_id = ?1`).bind(targetId),
     D.prepare(`DELETE FROM team_members WHERE member_id = ?1`).bind(targetId),
+    D.prepare(`DELETE FROM member_lead_roles WHERE member_id = ?1`).bind(targetId),
     // Login identity: sessions and the Google link go; the user row stays (members.user_id points at it) but is anonymous.
     D.prepare(`DELETE FROM session WHERE user_id = ?1`).bind(cur.userId),
     D.prepare(`DELETE FROM account WHERE user_id = ?1`).bind(cur.userId),
@@ -178,37 +179,46 @@ export async function eraseMember(db: Db, actorId: number, targetId: number, con
   return { ok: true, member: toMemberDTO((await read())!) };
 }
 
-export type MemberTeamsResult = { ok: true; teams: TeamRef[] } | { ok: false; status: 404 | 409 | 422; code: ErrorCode; message: string };
+export type MemberLinksResult = { ok: true; items: TeamRef[] } | { ok: false; status: 404 | 409 | 422; code: ErrorCode; message: string };
 
-/** Replaces a member's teams with `teamIds` (staff action, audited with team names when it changes anything). */
-export async function setMemberTeams(db: Db, actorId: number, targetId: number, teamIds: number[]): Promise<MemberTeamsResult> {
+// Table names are fixed here, never from input.
+const LINKS = {
+  teams: { ref: 'teams', link: 'team_members', col: 'team_id', action: 'member.teams_change', unknown: 'Unknown team' },
+  leadRoles: { ref: 'lead_roles', link: 'member_lead_roles', col: 'role_id', action: 'member.lead_roles_change', unknown: 'Unknown role' },
+} as const;
+
+/** Replaces a member's teams or lead roles with `ids` (staff action, audited with names when it changes anything). */
+export async function setMemberLinks(db: Db, actorId: number, targetId: number, kind: keyof typeof LINKS, ids: number[]): Promise<MemberLinksResult> {
   const D = db.$client;
+  const k = LINKS[kind];
   const [member, all, current] = await D.batch([
-    D.prepare(`SELECT erased_at AS erasedAt FROM members WHERE id = ?1`).bind(targetId),
-    D.prepare(`SELECT id, name FROM teams ORDER BY name`),
-    D.prepare(`SELECT team_id AS id FROM team_members WHERE member_id = ?1`).bind(targetId),
+    D.prepare(`SELECT erased_at AS erasedAt, role FROM members WHERE id = ?1`).bind(targetId),
+    D.prepare(`SELECT id, name FROM ${k.ref} ORDER BY name`),
+    D.prepare(`SELECT ${k.col} AS id FROM ${k.link} WHERE member_id = ?1`).bind(targetId),
   ]);
-  const m = member.results[0] as { erasedAt: string | null } | undefined;
+  const m = member.results[0] as { erasedAt: string | null; role: Role } | undefined;
   if (!m) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Member not found' };
   if (m.erasedAt) return { ok: false, status: 409, code: 'CONFLICT', message: "This member's data was erased. The record can't be changed." };
-  const teams = all.results as TeamRef[];
-  const want = new Set(teamIds);
-  if ([...want].some((id) => !teams.some((t) => t.id === id))) return { ok: false, status: 422, code: 'VALIDATION', message: 'Unknown team' };
+  if (kind === 'leadRoles' && isStaff(m.role)) return { ok: false, status: 422, code: 'VALIDATION', message: 'Advisers and admins can already do everything a lead role allows' };
+  const refs = all.results as TeamRef[];
+  const want = new Set(ids);
+  if ([...want].some((id) => !refs.some((t) => t.id === id))) return { ok: false, status: 422, code: 'VALIDATION', message: k.unknown };
 
   const had = new Set((current.results as { id: number }[]).map((r) => r.id));
-  const result = teams.filter((t) => want.has(t.id));
-  if (had.size === want.size && [...want].every((id) => had.has(id))) return { ok: true, teams: result };
-  const ids = JSON.stringify([...want]);
-  const names = (s: Set<number>) => teams.filter((t) => s.has(t.id)).map((t) => t.name);
+  const result = refs.filter((t) => want.has(t.id));
+  if (had.size === want.size && [...want].every((id) => had.has(id))) return { ok: true, items: result };
+  const json = JSON.stringify([...want]);
+  const names = (s: Set<number>) => refs.filter((t) => s.has(t.id)).map((t) => t.name);
   await D.batch([
-    D.prepare(`DELETE FROM team_members WHERE member_id = ?1 AND team_id NOT IN (SELECT value FROM json_each(?2))`).bind(targetId, ids),
-    D.prepare(`INSERT OR IGNORE INTO team_members (team_id, member_id) SELECT value, ?1 FROM json_each(?2)`).bind(targetId, ids),
-    D.prepare(`INSERT INTO audit_log (actor_id, action, entity_type, entity_id, data_json, created_at) VALUES (?1, 'member.teams_change', 'member', ?2, ?3, ?4)`).bind(
+    D.prepare(`DELETE FROM ${k.link} WHERE member_id = ?1 AND ${k.col} NOT IN (SELECT value FROM json_each(?2))`).bind(targetId, json),
+    D.prepare(`INSERT OR IGNORE INTO ${k.link} (member_id, ${k.col}) SELECT ?1, value FROM json_each(?2)`).bind(targetId, json),
+    D.prepare(`INSERT INTO audit_log (actor_id, action, entity_type, entity_id, data_json, created_at) VALUES (?1, ?2, 'member', ?3, ?4, ?5)`).bind(
       actorId,
+      k.action,
       targetId,
       JSON.stringify({ from: names(had), to: names(want) }),
       new Date().toISOString(),
     ),
   ]);
-  return { ok: true, teams: result };
+  return { ok: true, items: result };
 }
