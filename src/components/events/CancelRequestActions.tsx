@@ -15,11 +15,12 @@ export function CancelRequestActions({ assignmentId, name, reason, eventId }: { 
         size="sm"
         variant="destructive"
         disabled={busy}
+        // mutateAsync, not mutate(…, { onSuccess }): the refetch removes this row before mutate's callbacks would run,
+        // and TanStack Query drops those callbacks once the component unmounts. A promise still settles.
         onClick={() =>
-          cancel.mutate(
-            { id: assignmentId, reason: `Can't make it: ${reason}`.slice(0, 300) },
-            { onSuccess: () => toast.success(`Removed ${name}. The shift is open again.`), onError: (e) => toast.error(e.message) },
-          )
+          cancel
+            .mutateAsync({ id: assignmentId, reason: `Can't make it: ${reason}`.slice(0, 300) })
+            .then(() => toast.success(`Removed ${name}. The shift is open again.`), (e: Error) => toast.error(e.message))
         }
       >
         Confirm removal
@@ -28,7 +29,7 @@ export function CancelRequestActions({ assignmentId, name, reason, eventId }: { 
         size="sm"
         variant="outline"
         disabled={busy}
-        onClick={() => reject.mutate(assignmentId, { onSuccess: () => toast.success(`Kept ${name} on the shift`), onError: (e) => toast.error(e.message) })}
+        onClick={() => reject.mutateAsync(assignmentId).then(() => toast.success(`Kept ${name} on the shift`), (e: Error) => toast.error(e.message))}
       >
         Keep on shift
       </Button>
