@@ -149,7 +149,8 @@ export function EventForm({ event, leadTagIds }: { event?: EventDTO; leadTagIds?
         </p>
       )}
       <div className="flex gap-2">
-        <Button type="submit" disabled={busy || !title.trim()}>
+        {/* Until the teams load, shifts have no default team and submit would wrongly say there are no teams. */}
+        <Button type="submit" disabled={busy || !title.trim() || teams.isPending}>
           {busy ? 'Saving…' : event ? 'Save changes' : 'Create event'}
         </Button>
         <Button type="button" variant="outline" onClick={() => router.back()}>
