@@ -19,12 +19,14 @@ const NAV = [
   { href: '/me/history/', label: 'History' },
   { href: '/events/', label: 'Events' },
 ];
+// Leads (anyone with an active lead role) also get the events they can staff.
+const LEAD_NAV = [...NAV, { href: '/manage/', label: 'Manage' }];
 
-function NavLinks({ onNavigate, vertical }: { onNavigate?: () => void; vertical?: boolean }) {
+function NavLinks({ lead, onNavigate, vertical }: { lead: boolean; onNavigate?: () => void; vertical?: boolean }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className={cn('flex gap-1', vertical && 'flex-col')}>
-      {NAV.map(({ href, label }) => {
+      {(lead ? LEAD_NAV : NAV).map(({ href, label }) => {
         // '/me/' is a prefix of every member page, so Home only matches exactly.
         const active = href === '/me/' ? pathname === href : pathname?.startsWith(href);
         return (
@@ -49,6 +51,7 @@ function NavLinks({ onNavigate, vertical }: { onNavigate?: () => void; vertical?
 /** Design Brief §5 member shell: white top bar, UMAL mark left, nav centred, 960 px content. */
 export function MemberShell({ me, title, children }: { me: MeResponse; title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const lead = me.access.roles.length > 0;
   return (
     <div className="flex min-h-svh flex-col">
       <header className="sticky top-0 z-10 border-b bg-background">
@@ -61,7 +64,7 @@ export function MemberShell({ me, title, children }: { me: MeResponse; title: st
             </SheetTrigger>
             <SheetContent side="left" className="w-72 px-3 pt-16 pb-5">
               <SheetTitle className="sr-only">Menu</SheetTitle>
-              <NavLinks vertical onNavigate={() => setOpen(false)} />
+              <NavLinks lead={lead} vertical onNavigate={() => setOpen(false)} />
             </SheetContent>
           </Sheet>
           <Link href="/me/" className="flex min-h-11 flex-col justify-center gap-0.5 leading-tight">
@@ -69,7 +72,7 @@ export function MemberShell({ me, title, children }: { me: MeResponse; title: st
             <span className="hidden text-[11px] font-medium text-muted-foreground sm:block">University of Mindanao</span>
           </Link>
           <div className="hidden flex-1 justify-center md:flex">
-            <NavLinks />
+            <NavLinks lead={lead} />
           </div>
           <div className="ml-auto md:ml-0">
             <UserMenu me={me} />

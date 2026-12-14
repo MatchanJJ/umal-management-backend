@@ -26,7 +26,7 @@ vi.mock('@/lib/api', () => ({
 }));
 
 afterEach(cleanup);
-const event = { id: 7, status: 'published' } as EventDTO;
+const event = { id: 7, status: 'published', can: { edit: true, staffShiftIds: [1, 2], attendanceShiftIds: [1, 2] } } as EventDTO;
 
 describe('AttendanceTab', () => {
   it('only_ended_shifts_are_editable_and_save_sends_changes', () => {
@@ -45,6 +45,12 @@ describe('AttendanceTab', () => {
         { assignmentId: 12, status: 'attended' },
       ],
     });
+  });
+
+  it('leads_see_only_the_shifts_their_role_marks', () => {
+    render(<AttendanceTab event={{ ...event, can: { edit: false, staffShiftIds: [1, 2], attendanceShiftIds: [2] } }} />);
+    expect(screen.queryByRole('heading', { name: 'Day 1' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Day 2' })).toBeTruthy();
   });
 
   it('draft_events_have_no_attendance', () => {

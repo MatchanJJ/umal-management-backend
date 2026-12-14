@@ -62,8 +62,8 @@ function RemoveDialog({ eventId, assignment, onClose }: { eventId: number; assig
   );
 }
 
-/** FR-15 / App Flow §6: roster grouped by shift with per-shift staffing. */
-export function RosterTab({ event }: { event: EventDTO }) {
+/** FR-15 / App Flow §6: roster grouped by shift with per-shift staffing. Leads manage only `event.can.staffShiftIds`; other shifts show names. */
+export function RosterTab({ event, staff }: { event: EventDTO; staff: boolean }) {
   const { data, isLoading } = useRoster(event.id);
   const [adding, setAdding] = useState<number | null>(null);
   const [removing, setRemoving] = useState<RosterAssignment | null>(null);
@@ -74,6 +74,7 @@ export function RosterTab({ event }: { event: EventDTO }) {
   return (
     <div className="space-y-4">
       {data.shifts.map((s) => {
+        const mine = event.can.staffShiftIds.includes(s.shiftId);
         const open = editable && s.endAt > now && s.assignments.length < s.requiredVolunteers;
         return (
           <section key={s.shiftId} aria-labelledby={`shift-${s.shiftId}`} className="rounded-lg border">
@@ -88,11 +89,15 @@ export function RosterTab({ event }: { event: EventDTO }) {
                 </p>
               </div>
               <StaffingBar filled={s.assignments.length} required={s.requiredVolunteers} className="w-40" />
-              <Button size="sm" variant="outline" disabled={!open} onClick={() => setAdding(s.shiftId)}>
-                <UserPlusIcon className="size-4" aria-hidden /> Add volunteers
-              </Button>
+              {mine && (
+                <Button size="sm" variant="outline" disabled={!open} onClick={() => setAdding(s.shiftId)}>
+                  <UserPlusIcon className="size-4" aria-hidden /> Add volunteers
+                </Button>
+              )}
             </header>
-            {s.assignments.length ? (
+            {!mine ? (
+              <p className="px-4 py-3 text-sm text-muted-foreground">{s.assignments.map((a) => a.name).join(', ') || 'No volunteers yet.'}</p>
+            ) : s.assignments.length ? (
               <ul className="divide-y">
                 {s.assignments.map((a) => (
                   <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
@@ -100,7 +105,8 @@ export function RosterTab({ event }: { event: EventDTO }) {
                     {a.conflictOverride && <span className="text-xs text-warning-foreground">Class conflict overridden</span>}
                     <span className="text-xs text-muted-foreground uppercase">{a.source === 'ai' ? 'AssignAI' : 'Manual'}</span>
                     <AssignmentStatus status={a.status} />
-                    {editable && (
+                    {/* Removing someone with a pending request would answer it, which stays with staff. */}
+                    {editable && (staff || !a.cancelRequest) && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="icon" aria-label={`Actions for ${a.name}`}>
@@ -119,7 +125,8 @@ export function RosterTab({ event }: { event: EventDTO }) {
                         <p className="min-w-0 flex-1">
                           <strong>Can&apos;t make it{a.cancelRequest.late && ' (late)'}:</strong> {a.cancelRequest.reason}
                         </p>
-                        {editable && <CancelRequestActions assignmentId={a.id} name={a.name} reason={a.cancelRequest.reason} eventId={event.id} />}
+                        {editable && staff && <CancelRequestActions assignmentId={a.id} name={a.name} reason={a.cancelRequest.reason} eventId={event.id} />}
+                        {editable && !staff && <span className="text-xs">An adviser will answer this.</span>}
                       </div>
                     )}
                   </li>

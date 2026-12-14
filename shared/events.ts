@@ -85,6 +85,8 @@ export const EventListQuery = z.object({
   from: isoDate.optional(),
   to: isoDate.optional(),
   tag: z.coerce.number().int().positive().optional(),
+  /** Only events with a shift the viewer can staff (a lead's Manage page). */
+  manage: z.literal('1').optional(),
 });
 
 /** `teamId` is null only for a shift whose team was never set (none after migration 0009). */
@@ -112,6 +114,16 @@ export type EventDTO = {
   version: number;
   shifts: ShiftDTO[];
   tags: TagRef[]; // by name
+  can: EventCan;
+};
+
+/** What the viewer may do on this event, worked out on the server. Staff: everything. */
+export type EventCan = {
+  edit: boolean;
+  /** Shifts the viewer may add people to and remove them from. */
+  staffShiftIds: number[];
+  /** Shifts the viewer may mark attendance on. */
+  attendanceShiftIds: number[];
 };
 
 /** Validation that Zod can't express (Schema §9 rule 2): returns a message, or null when the shift set is valid. */

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, request, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 
 export const BASE = 'http://localhost:3100';
@@ -77,4 +78,21 @@ export async function ensureTerm(page: Page) {
   }
   if (!term!.isActive) expect((await page.request.post(`/api/terms/${term!.id}/activate`)).status()).toBe(200);
   return term!;
+}
+
+// NFR-6 / Design Brief §8: WCAG 2.2 AA on every route, including colour contrast on the rendered page.
+// Fails on serious or critical violations; minor and moderate ones are printed but don't block.
+export async function audit(page: Page, path: string, navigate = true) {
+  if (navigate) await page.goto(path);
+  await page.waitForLoadState('networkidle');
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .exclude('nextjs-portal') // Next.js dev overlay, not part of the app
+    .analyze();
+  const blocking = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  for (const v of violations.filter((v) => !blocking.includes(v))) console.log(`[a11y ${v.impact}] ${path} ${v.id}: ${v.help}`);
+  const report = blocking.map(
+    (v) => `${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.slice(0, 5).map((n) => `${n.html.slice(0, 120)}\n    ${(n.failureSummary ?? '').replace(/\s+/g, ' ')}`).join('\n  ')}`,
+  );
+  expect.soft(report, `${path} has accessibility violations`).toEqual([]);
 }

@@ -35,8 +35,9 @@ export async function writeAssignments(db: Db, actorId: number, eventId: number,
   let session: { id: number; constraints_json: string; last_result_json: string | null } | null = null;
   if (input.source === 'ai') {
     if (!input.aiSessionId) return fail(422, 'VALIDATION', 'aiSessionId is required for AI approvals');
-    session = await D.prepare(`SELECT id, constraints_json, last_result_json FROM ai_sessions WHERE id = ?1 AND event_id = ?2 AND status = 'open'`)
-      .bind(input.aiSessionId, eventId)
+    // Only your own session: a lead must not approve picks from someone else's (wider) session.
+    session = await D.prepare(`SELECT id, constraints_json, last_result_json FROM ai_sessions WHERE id = ?1 AND event_id = ?2 AND created_by = ?3 AND status = 'open'`)
+      .bind(input.aiSessionId, eventId, actorId)
       .first<{ id: number; constraints_json: string; last_result_json: string | null }>();
     if (!session) return fail(404, 'NOT_FOUND', 'No open AssignAI session for this event');
     allowClassConflicts = (JSON.parse(session.constraints_json) as Constraints).allowClassConflicts;
@@ -129,7 +130,7 @@ function versionConflict(): WriteResult {
   return fail(409, 'VERSION_CONFLICT', 'The roster changed since you loaded it. Refresh and try again.');
 }
 
-/** Soft-cancel one assignment (adviser), through the same version guard. */
+/** Soft-cancel one assignment (staff, or a lead on a shift they can staff), through the same version guard. */
 export async function cancelAssignment(db: Db, actorId: number, assignmentId: number, reason: string): Promise<WriteResult | { ok: true }> {
   const D = db.$client;
   const a = await D.prepare(

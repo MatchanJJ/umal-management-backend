@@ -9,6 +9,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { AppEnv, AuthUser, MemberCtx } from '../env';
 import { apiError } from '../errors';
+import { powersFor } from '../services/permissions';
 
 export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
   const session = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
@@ -71,3 +72,22 @@ export const requireMember = [requireSession, requireApproved, requireOnboarded]
 
 /** requireMember + staff (adviser or admin; same powers). */
 export const requireStaff = [...requireMember, requireRole(...STAFF_ROLES)] as const;
+
+/** requireMember + the person's lead powers on `c.var.powers` (staff: all). */
+export const withPowers = [
+  ...requireMember,
+  createMiddleware<AppEnv>(async (c, next) => {
+    c.set('powers', await powersFor(c.env.DB, c.get('member')!));
+    await next();
+  }),
+] as const;
+
+/** withPowers + staff or a lead with at least one staffing rule. The route still checks the exact shift. */
+export const requireLead = [
+  ...withPowers,
+  createMiddleware<AppEnv>(async (c, next) => {
+    const p = c.get('powers')!;
+    if (!p.staff && !p.rules.length) return apiError(c, 403, 'FORBIDDEN', 'You do not have permission to do this');
+    await next();
+  }),
+] as const;

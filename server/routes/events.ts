@@ -18,12 +18,13 @@ import { getDb } from '../db/client';
 import { averageHours, checkEligibility, daysBetween, scoreCandidate } from '../engine';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireStaff, requireMember } from '../middleware/auth';
+import { requireLead, requireStaff, withPowers } from '../middleware/auth';
 import { CreateAssignmentsInput, isLateCancelRequest } from '../../shared/assignments';
 import { ScoringWeights } from '../../shared/settings';
 import { manilaNow } from '../../shared/time';
 import { writeAssignments } from '../services/assignment-writer';
 import { auditStmt } from '../services/audit';
+import { canSee, eventCan, STAFF_POWERS, type Powers } from '../services/permissions';
 import { startSession } from './ai';
 import { loadCandidates } from '../services/candidate-loader';
 import { termForDate } from '../services/terms';
@@ -44,14 +45,15 @@ const CandidatesQuery = z.object({
     .optional(),
 });
 type NewShift = Omit<ShiftInput, 'id'>;
-type EventRow = Omit<EventDTO, 'shifts' | 'tags'>;
+type EventRow = Omit<EventDTO, 'shifts' | 'tags' | 'can'>;
 
 const EVENT_COLS = `id, term_id AS termId, title, description, venue, start_at AS startAt, end_at AS endAt, status, cancel_reason AS cancelReason, version`;
 const SHIFT_COLS = `s.id, s.event_id AS eventId, s.label, s.start_at AS startAt, s.end_at AS endAt, s.required_volunteers AS requiredVolunteers, s.position,
   s.team_id AS teamId, (SELECT t.name FROM teams t WHERE t.id = s.team_id) AS teamName,
   (SELECT COUNT(*) FROM assignments a WHERE a.shift_id = s.id AND a.status <> 'cancelled') AS activeCount`;
 
-async function readEvents(D: D1Database, where: string, binds: unknown[]): Promise<EventDTO[]> {
+/** `p` = the viewer's powers, for `can`. */
+async function readEvents(D: D1Database, where: string, binds: unknown[], p: Powers): Promise<EventDTO[]> {
   const events = (await D.prepare(`SELECT ${EVENT_COLS} FROM events WHERE ${where} ORDER BY start_at`).bind(...binds).all<EventRow>()).results;
   if (!events.length) return [];
   const ids = JSON.stringify(events.map((e) => e.id));
@@ -75,13 +77,12 @@ async function readEvents(D: D1Database, where: string, binds: unknown[]): Promi
     position: s.position,
     activeCount: s.activeCount,
   });
-  return events.map((e) => ({
-    ...e,
-    shifts: shifts.filter((s) => s.eventId === e.id).map(dto),
-    tags: tags.filter((t) => t.eventId === e.id).map(({ id, name }) => ({ id, name })),
-  }));
+  return events.map((e) => {
+    const parts = { shifts: shifts.filter((s) => s.eventId === e.id).map(dto), tags: tags.filter((t) => t.eventId === e.id).map(({ id, name }) => ({ id, name })) };
+    return { ...e, ...parts, can: eventCan(p, parts) };
+  });
 }
-const readEvent = async (D: D1Database, id: number) => (await readEvents(D, 'id = ?1', [id]))[0];
+const readEvent = async (D: D1Database, id: number, p: Powers) => (await readEvents(D, 'id = ?1', [id], p))[0];
 
 /** Span + term for a final shift set, or an error response. `current` = the event's shifts now, whose team may stay even if it was deactivated. */
 async function spanAndTerm(c: Context<AppEnv>, shifts: (NewShift & { id?: number })[], current: ShiftDTO[] = []) {
@@ -128,15 +129,24 @@ function editable(c: Context<AppEnv>, e: EventRow | undefined) {
   return null;
 }
 
+/** A 403 when a lead names a shift of this event they can't staff. Unknown events and shifts fall through to the route's own 404. */
+async function outsideLeadShifts(c: Context<AppEnv>, eventId: number, shiftIds: number[]) {
+  const p = c.get('powers')!;
+  if (p.staff) return null;
+  const e = await readEvent(c.env.DB, eventId, p);
+  const shift = e?.shifts.find((s) => shiftIds.includes(s.id) && !e.can.staffShiftIds.includes(s.id));
+  return shift ? apiError(c, 403, 'FORBIDDEN', `Your role can't staff ${shift.label}`) : null;
+}
+
 const conflict = (c: Context<AppEnv>) => apiError(c, 409, 'VERSION_CONFLICT', 'The event changed since you loaded it. Refresh and try again.');
 
 export const events = new Hono<AppEnv>()
-  .get('/', ...requireMember, validate('query', EventListQuery), async (c) => {
+  .get('/', ...withPowers, validate('query', EventListQuery), async (c) => {
     const q = c.req.valid('query');
-    const memberView = c.get('member')!.role === 'member';
-    // FR-14: members only ever see published and completed events.
+    const p = c.get('powers')!;
+    // FR-14: members see published and completed events; leads also drafts they can staff (filtered by canSee below).
     const where = [
-      memberView ? `status IN ('published', 'completed')` : '1 = 1',
+      p.staff ? '1 = 1' : p.rules.length ? `status IN ('draft', 'published', 'completed')` : `status IN ('published', 'completed')`,
       q.status ? `status = ?1` : '?1 IS NULL',
       q.from ? `end_at >= ?2` : '?2 IS NULL',
       q.to ? `start_at <= ?3` : '?3 IS NULL',
@@ -144,14 +154,16 @@ export const events = new Hono<AppEnv>()
       // No dates → the active term plus anything not over yet, so the scan doesn't grow with all history (D1 reads).
       q.from || q.to ? '?4 IS NOT NULL' : `(end_at >= ?4 OR term_id = (SELECT id FROM terms WHERE is_active = 1))`,
     ].join(' AND ');
-    const items = await readEvents(c.env.DB, where, [q.status ?? null, q.from ?? null, q.to ? `${q.to}T24:00` : null, manilaNow(), q.tag ?? null]);
+    const items = (await readEvents(c.env.DB, where, [q.status ?? null, q.from ?? null, q.to ? `${q.to}T24:00` : null, manilaNow(), q.tag ?? null], p)).filter(
+      (e) => canSee(p, e) && (!q.manage || (e.status !== 'cancelled' && e.can.staffShiftIds.length > 0)),
+    );
     return c.json({ items, total: items.length });
   })
 
-  .get('/:id', ...requireMember, validate('param', IdParam), async (c) => {
-    const e = await readEvent(c.env.DB, c.req.valid('param').id);
-    const hidden = c.get('member')!.role === 'member' && e && !['published', 'completed'].includes(e.status);
-    if (!e || hidden) return apiError(c, 404, 'NOT_FOUND', 'Event not found');
+  .get('/:id', ...withPowers, validate('param', IdParam), async (c) => {
+    const p = c.get('powers')!;
+    const e = await readEvent(c.env.DB, c.req.valid('param').id, p);
+    if (!e || !canSee(p, e)) return apiError(c, 404, 'NOT_FOUND', 'Event not found');
     return c.json(e);
   })
 
@@ -181,14 +193,14 @@ export const events = new Hono<AppEnv>()
       ).bind(actor, JSON.stringify({ title: input.title, shifts: shifts.length }), now),
     ]);
     const id = (created.results as { id: number }[])[0].id;
-    return c.json(await readEvent(D, id), 201);
+    return c.json(await readEvent(D, id, STAFF_POWERS), 201);
   })
 
   .patch('/:id', ...requireStaff, validate('param', IdParam), validate('json', EventPatch), async (c) => {
     const { id } = c.req.valid('param');
     const p = c.req.valid('json');
     const D = c.env.DB;
-    const current = await readEvent(D, id);
+    const current = await readEvent(D, id, STAFF_POWERS);
     const blocked = editable(c, current);
     if (blocked) return blocked;
     if (current.version !== p.expectedVersion) return conflict(c);
@@ -266,7 +278,7 @@ export const events = new Hono<AppEnv>()
       }),
     );
     if (!(await guardedBatch(D, id, p.expectedVersion, writes))) return conflict(c);
-    return c.json(await readEvent(D, id));
+    return c.json(await readEvent(D, id, STAFF_POWERS));
   })
 
   // FR-13a daily helper: replaces the (unstaffed) shifts with one shift per day, "Day 1…n".
@@ -274,7 +286,7 @@ export const events = new Hono<AppEnv>()
     const { id } = c.req.valid('param');
     const d = c.req.valid('json');
     const D = c.env.DB;
-    const current = await readEvent(D, id);
+    const current = await readEvent(D, id, STAFF_POWERS);
     const blocked = editable(c, current);
     if (blocked) return blocked;
     if (current.version !== d.expectedVersion) return conflict(c);
@@ -305,7 +317,7 @@ export const events = new Hono<AppEnv>()
       }),
     ];
     if (!(await guardedBatch(D, id, d.expectedVersion, writes))) return conflict(c);
-    return c.json(await readEvent(D, id));
+    return c.json(await readEvent(D, id, STAFF_POWERS));
   })
 
   // Cancel (any non-final state): all active assignments are cancelled with the reason (App Flow §5).
@@ -313,7 +325,7 @@ export const events = new Hono<AppEnv>()
     const { id } = c.req.valid('param');
     const { reason, expectedVersion } = c.req.valid('json');
     const D = c.env.DB;
-    const current = await readEvent(D, id);
+    const current = await readEvent(D, id, STAFF_POWERS);
     const blocked = editable(c, current);
     if (blocked) return blocked;
     const actor = c.get('member')!.id;
@@ -326,15 +338,16 @@ export const events = new Hono<AppEnv>()
       auditStmt(D, actor, 'event.cancel', 'event', id, { reason }),
     ]);
     if (!ok) return conflict(c);
-    return c.json(await readEvent(D, id));
+    return c.json(await readEvent(D, id, STAFF_POWERS));
   })
 
-  // Roster grouped by shift + version (TRD §6). Members: names only, published events only.
-  .get('/:id/roster', ...requireMember, validate('param', IdParam), async (c) => {
+  // Roster grouped by shift + version (TRD §6). Full details on shifts the viewer can staff, names only on the rest.
+  // Members: published events only; leads also any event they can see and staff.
+  .get('/:id/roster', ...withPowers, validate('param', IdParam), async (c) => {
     const id = c.req.valid('param').id;
-    const memberView = c.get('member')!.role === 'member';
-    const e = await readEvent(c.env.DB, id);
-    if (!e || (memberView && e.status !== 'published')) return apiError(c, 404, 'NOT_FOUND', 'Event not found');
+    const p = c.get('powers')!;
+    const e = await readEvent(c.env.DB, id, p);
+    if (!e || !canSee(p, e) || (e.status !== 'published' && !e.can.staffShiftIds.length)) return apiError(c, 404, 'NOT_FOUND', 'Event not found');
     const rows = (
       await c.env.DB.prepare(
         `SELECT a.id, a.shift_id AS shiftId, a.member_id AS memberId, a.status, a.source, a.conflict_override AS conflictOverride,
@@ -358,7 +371,7 @@ export const events = new Hono<AppEnv>()
         assignments: rows
           .filter((r) => r.shiftId === s.id)
           .map((r) =>
-            memberView
+            !e.can.staffShiftIds.includes(s.id)
               ? { name: r.name || r.email }
               : {
                   id: r.id,
@@ -381,7 +394,9 @@ export const events = new Hono<AppEnv>()
   .post('/:id/ai-sessions', ...requireStaff, validate('param', IdParam), (c) => startSession(c, c.req.valid('param').id))
 
   // TRD §8.5: the only route that creates assignments (manual adds and AI approvals).
-  .post('/:id/assignments', ...requireStaff, validate('param', IdParam), validate('json', CreateAssignmentsInput), async (c) => {
+  .post('/:id/assignments', ...requireLead, validate('param', IdParam), validate('json', CreateAssignmentsInput), async (c) => {
+    const denied = await outsideLeadShifts(c, c.req.valid('param').id, c.req.valid('json').items.map((i) => i.shiftId));
+    if (denied) return denied;
     const r = await writeAssignments(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, c.req.valid('json'));
     if (!r.ok) return apiError(c, r.status, r.code, r.message, r.details);
     return c.json({ created: r.created, version: r.version }, 201);
@@ -389,9 +404,12 @@ export const events = new Hono<AppEnv>()
 
   // Manual-add dialog (App Flow §6): every active member of the shift's team with their eligibility and score.
   // A search also finds people outside the team, so the dialog can say why they can't be added.
-  .get('/:id/candidates', ...requireStaff, validate('param', IdParam), validate('query', CandidatesQuery), async (c) => {
+  .get('/:id/candidates', ...requireLead, validate('param', IdParam), validate('query', CandidatesQuery), async (c) => {
     const { id } = c.req.valid('param');
     const { shiftId, search, weights } = c.req.valid('query');
+    const denied = await outsideLeadShifts(c, id, [shiftId]);
+    if (denied) return denied;
+    const staff = c.get('powers')!.staff;
     const loaded = await loadCandidates(getDb(c.env), id, { shiftIds: [shiftId] });
     const shift = loaded?.shifts[0];
     if (!loaded || !shift) return apiError(c, 404, 'NOT_FOUND', 'Shift not found on this event');
@@ -424,11 +442,12 @@ export const events = new Hono<AppEnv>()
           score: scoreCandidate(f, scoreCtx),
         };
       })
-      .filter((i) =>
-        needle
-          ? [i.member.firstName, i.member.lastName, i.member.email, i.member.studentNumber].some((v) => v?.toLowerCase().includes(needle))
-          : !i.eligibility.hard.includes('NOT_ON_TEAM'),
-      )
+      .filter((i) => {
+        const onTeam = !i.eligibility.hard.includes('NOT_ON_TEAM');
+        if (!needle) return onTeam;
+        // Leads only ever see the shift team's members, so search can't become a members directory.
+        return (onTeam || staff) && [i.member.firstName, i.member.lastName, i.member.email, i.member.studentNumber].some((v) => v?.toLowerCase().includes(needle));
+      })
       // Eligible first, then class conflicts, then the rest; best score first within each.
       .sort((a, b) => rank(a.eligibility) - rank(b.eligibility) || b.score.total - a.score.total);
     return c.json({ items });
