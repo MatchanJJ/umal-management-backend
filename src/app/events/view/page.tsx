@@ -87,7 +87,7 @@ function MemberRoster({ event }: { event: EventDTO }) {
   );
 }
 
-function View({ adviser }: { adviser: boolean }) {
+function View({ staff }: { staff: boolean }) {
   const id = Number(useSearchParams().get('id')) || null;
   const { data: event, isLoading, isError } = useEvent(id);
   const patch = usePatchEvent(id ?? 0);
@@ -96,6 +96,9 @@ function View({ adviser }: { adviser: boolean }) {
   if (isError) return <p className="text-sm text-destructive">Event not found.</p>;
   if (isLoading || !event) return <Skeleton className="h-96" />;
 
+  const { can } = event;
+  // Leads get the roster tabs on events with a shift their role can staff.
+  const manage = staff || can.staffShiftIds.length > 0;
   const editable = event.status === 'draft' || event.status === 'published';
   const filled = event.shifts.reduce((n, s) => n + s.activeCount, 0);
   const required = event.shifts.reduce((n, s) => n + s.requiredVolunteers, 0);
@@ -125,7 +128,7 @@ function View({ adviser }: { adviser: boolean }) {
           {event.cancelReason && <p className="text-sm text-destructive">Cancelled: {event.cancelReason}</p>}
           {event.description && <p className="max-w-2xl pt-2 text-sm whitespace-pre-line">{event.description}</p>}
         </div>
-        {adviser && editable && (
+        {can.edit && editable && (
           <div className="flex flex-wrap gap-2">
             {event.status === 'draft' ? (
               <Button disabled={patch.isPending} onClick={() => setStatus('published')}>
@@ -149,35 +152,39 @@ function View({ adviser }: { adviser: boolean }) {
       </div>
       <StaffingBar filled={filled} required={required} className="max-w-md" />
 
-      {adviser ? (
+      {manage ? (
         <Tabs value={tab} onValueChange={setTab} className="gap-4">
           <TabsList>
             <TabsTrigger value="roster">Roster</TabsTrigger>
-            <TabsTrigger value="assignai">AssignAI</TabsTrigger>
-            <TabsTrigger value="attendance">Attendance</TabsTrigger>
-            <TabsTrigger value="activity">Activity</TabsTrigger>
+            {staff && <TabsTrigger value="assignai">AssignAI</TabsTrigger>}
+            {can.attendanceShiftIds.length > 0 && <TabsTrigger value="attendance">Attendance</TabsTrigger>}
+            {staff && <TabsTrigger value="activity">Activity</TabsTrigger>}
           </TabsList>
           <TabsContent value="roster">
-            <RosterTab event={event} />
+            <RosterTab event={event} staff={staff} />
           </TabsContent>
-          <TabsContent value="assignai">
-            {editable ? (
-              <AssignAITab event={event} onApproved={() => setTab('roster')} />
-            ) : (
-              <p className="text-sm text-muted-foreground">AssignAI is only available for draft and published events.</p>
-            )}
-          </TabsContent>
+          {staff && (
+            <TabsContent value="assignai">
+              {editable ? (
+                <AssignAITab event={event} onApproved={() => setTab('roster')} />
+              ) : (
+                <p className="text-sm text-muted-foreground">AssignAI is only available for draft and published events.</p>
+              )}
+            </TabsContent>
+          )}
           <TabsContent value="attendance">
             <AttendanceTab event={event} />
           </TabsContent>
-          <TabsContent value="activity">
-            <AuditTable eventId={event.id} />
-          </TabsContent>
+          {staff && (
+            <TabsContent value="activity">
+              <AuditTable eventId={event.id} />
+            </TabsContent>
+          )}
         </Tabs>
       ) : (
         <MemberRoster event={event} />
       )}
-      {adviser && <CancelDialog event={event} open={cancelling} onClose={() => setCancelling(false)} />}
+      {can.edit && <CancelDialog event={event} open={cancelling} onClose={() => setCancelling(false)} />}
     </div>
   );
 }
@@ -188,7 +195,7 @@ export default function EventViewPage() {
       {(me) => (
         <AppShell me={me!} title="Event">
           <Suspense fallback={<Skeleton className="h-96" />}>
-            <View adviser={isStaff(me!.member!.role)} />
+            <View staff={isStaff(me!.member!.role)} />
           </Suspense>
         </AppShell>
       )}

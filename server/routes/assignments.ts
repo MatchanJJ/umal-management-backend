@@ -4,9 +4,10 @@ import { CancelAssignmentInput } from '../../shared/assignments';
 import { getDb } from '../db/client';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireStaff } from '../middleware/auth';
+import { requireLead, requireStaff } from '../middleware/auth';
 import { cancelAssignment } from '../services/assignment-writer';
 import { auditStmt } from '../services/audit';
+import { eventCan } from '../services/permissions';
 import { validate } from '../validate';
 
 const IdParam = z.object({ id: z.coerce.number().int().positive() });
@@ -14,10 +15,26 @@ const IdParam = z.object({ id: z.coerce.number().int().positive() });
 // Mounted at /api/assignments. Creation lives on POST /api/events/:id/assignments.
 export const assignments = new Hono<AppEnv>().post(
   '/:id/cancel',
-  ...requireStaff,
+  ...requireLead,
   validate('param', IdParam),
   validate('json', CancelAssignmentInput),
   async (c) => {
+    const p = c.get('powers')!;
+    if (!p.staff) {
+      const D = c.env.DB;
+      const a = await D.prepare(
+        `SELECT a.shift_id AS shiftId, a.cancel_request_at AS requestAt, s.team_id AS teamId,
+                (SELECT json_group_array(json_object('id', tag_id)) FROM event_tag_links WHERE event_id = a.event_id) AS tags
+         FROM assignments a JOIN shifts s ON s.id = a.shift_id WHERE a.id = ?1`,
+      )
+        .bind(c.req.valid('param').id)
+        .first<{ shiftId: number; requestAt: string | null; teamId: number | null; tags: string }>();
+      if (a && !eventCan(p, { tags: JSON.parse(a.tags), shifts: [{ id: a.shiftId, teamId: a.teamId }] }).staffShiftIds.length) {
+        return apiError(c, 403, 'FORBIDDEN', "Your role can't staff this shift");
+      }
+      // Confirming a "can't make it" request is a cancel too, and those answers stay with staff.
+      if (a?.requestAt) return apiError(c, 403, 'FORBIDDEN', "Only staff can answer a can't-make-it request");
+    }
     const r = await cancelAssignment(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, c.req.valid('json').reason);
     if (!r.ok) return apiError(c, r.status, r.code, r.message, r.details);
     return c.json({ ok: true });

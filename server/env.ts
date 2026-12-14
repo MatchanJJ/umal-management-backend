@@ -36,5 +36,5 @@ export type AuthUser = { id: string; email: string; name: string; image: string 
 /** Variables set by middleware. `aiProviders` is only ever set by tests (dependency injection); prod uses env keys. */
 export type AppEnv = {
   Bindings: Env;
-  Variables: { member?: MemberCtx; authUser?: AuthUser; aiProviders?: import('./ai/interpret').Provider[] };
+  Variables: { member?: MemberCtx; authUser?: AuthUser; powers?: import('./services/permissions').Powers; aiProviders?: import('./ai/interpret').Provider[] };
 };

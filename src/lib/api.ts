@@ -514,6 +514,7 @@ export type RosterAssignment = {
   /** Member's pending "can't make it" request; `late` = sent < 24 h before the shift. */
   cancelRequest: { at: string; reason: string; late: boolean } | null;
 };
+/** On shifts outside the viewer's `event.can.staffShiftIds`, assignments carry only `name`. */
 export type Roster = {
   version: number;
   shifts: { shiftId: number; label: string; startAt: string; endAt: string; requiredVolunteers: number; teamName: string | null; assignments: RosterAssignment[] }[];
@@ -524,12 +525,13 @@ export type Candidate = {
   score: { total: number; loadGap: number; recency: number; reliability: number };
 };
 
-export function useEvents(status?: EventDTO['status'], tag?: number) {
+/** `manage`: only events with a shift the viewer can staff (a lead's Manage page). */
+export function useEvents(status?: EventDTO['status'], tag?: number, manage = false) {
   return useQuery({
-    queryKey: ['events', status ?? 'all', tag ?? 'all'],
+    queryKey: ['events', status ?? 'all', tag ?? 'all', manage],
     queryFn: async () =>
       unwrap<{ items: EventDTO[]; total: number }>(
-        await client.api.events.$get({ query: { ...(status ? { status } : {}), ...(tag ? { tag: String(tag) } : {}) } }),
+        await client.api.events.$get({ query: { ...(status ? { status } : {}), ...(tag ? { tag: String(tag) } : {}), ...(manage ? { manage: '1' as const } : {}) } }),
       ),
   });
 }

@@ -44,8 +44,9 @@ flowchart TD
 | `/me/profile` | all | Edit own profile |
 | `/dashboard` | adviser | Pending access count, upcoming events needing staff, events needing attendance, missing-schedules count, AI health |
 | `/events` | all (members: published/completed only) | List with filters (status, tag), overall staffing progress bars, shift count, tag chips |
+| `/manage` | lead | Events with a shift their role can staff, drafts included |
 | `/events/new` | adviser | Create event form with shifts editor |
-| `/events/view?id=` | all | Event detail. Adviser tabs: **Roster** · **AssignAI** · **Attendance** · **Activity** |
+| `/events/view?id=` | all | Event detail. Adviser tabs: **Roster** · **AssignAI** · **Attendance** · **Activity**. Leads: **Roster**, plus **Attendance** if their role marks it, both limited to their shifts |
 | `/events/edit?id=` | adviser | Edit event |
 | `/members` | adviser | Directory with filters (college, year, role, status, schedule submitted) |
 | `/members/view?id=` | adviser | Profile, term stats, teams and lead roles (tick and save; members only), assignment history, role/status actions |
@@ -56,7 +57,7 @@ flowchart TD
 
 **Navigation**
 - **Advisers:** left sidebar (desktop) or bottom sheet menu (mobile) with Dashboard, Events, Members, Access (badge = pending count), Reports, Audit, Settings.
-- **Members:** top bar with Home, My Schedule, Availability, History, Events.
+- **Members:** top bar with Home, My Schedule, Availability, History, Events. Leads (members with an active lead role) also get **Manage**.
 
 ## 3. Access and onboarding
 
@@ -152,6 +153,7 @@ stateDiagram-v2
    - 409 `VERSION_CONFLICT` → toast "Roster changed by someone else", then auto-refresh.
    - 409 `OVER_CAPACITY` → inline error showing the remaining slots.
 5. Remove (⋯ menu) → dialog asking for a reason → `POST /assignments/:id/cancel`.
+6. **Leads** use the same tab on their shifts only (TRD §5). Other shifts show names, with no Add or Remove. Someone with a pending "can't make it" request shows the request with "An adviser will answer this", and no Remove.
 
 ## 7. AssignAI (core flow)
 
@@ -227,6 +229,7 @@ sequenceDiagram
 2. "Mark all attended" is available per shift, then exceptions can be adjusted.
 3. **Save** → `PUT /events/:id/attendance`. When every shift has ended and every non-cancelled assignment is marked, the event becomes `completed` and a success toast appears.
 4. Corrections are allowed later. Each change is audited.
+5. Leads whose role has **Mark attendance** see only the shifts they can staff.
 
 ## 9. Reports and audit
 
@@ -246,7 +249,7 @@ sequenceDiagram
 | Terms | List, create, edit dates, **Activate** (confirm dialog: "Members will be asked to submit schedules for this term") |
 | Teams | Add, rename, turn on/off. Shows active members per team. A turned-off team is hidden from pickers; its members keep it |
 | Tags | Event tags: add, rename, turn on/off. Shows how many events carry each. A turned-off tag is hidden from the event form; events keep it |
-| Roles | Lead roles (e.g. Production Lead): **New role** / edit opens a dialog with the name, **Can staff** rules (team × any event or a tag), switches for marking attendance and using AssignAI on those shifts, and **Create and edit events** with the event tags it covers. Each role shows its rules in a sentence and its active member count; the switch turns it off for everyone. Roles grant no powers yet (runbook §10) |
+| Roles | Lead roles (e.g. Production Lead): **New role** / edit opens a dialog with the name, **Can staff** rules (team × any event or a tag), switches for marking attendance and using AssignAI on those shifts, and **Create and edit events** with the event tags it covers. Each role shows its rules in a sentence and its active member count; the switch turns it off for everyone. Leads can staff and mark attendance now; event editing and AssignAI come later (runbook §10) |
 | Colleges & Courses | Table with code, name, active; course sub-table per college |
 | Scoring | Weights for load, recency and reliability (0–10, step 0.5), the load unit in hours (default 4), and a live preview of the top 10 for a chosen upcoming shift |
 | AI | Turns per hour per user, provider status (last error, p50 latency from `ai_turns`) |

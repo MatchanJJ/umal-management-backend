@@ -50,7 +50,8 @@ export function AttendanceTab({ event }: { event: EventDTO }) {
   if (isLoading || !data) return <Skeleton className="h-48" />;
 
   const now = manilaNow();
-  const rows = data.shifts.flatMap((s) => s.assignments);
+  const shifts = data.shifts.filter((s) => event.can.attendanceShiftIds.includes(s.shiftId));
+  const rows = shifts.flatMap((s) => s.assignments);
   const entries = rows.filter((a) => draft[a.id] && draft[a.id] !== a.status).map((a) => ({ assignmentId: a.id, status: draft[a.id]! }));
 
   const submit = () =>
@@ -67,7 +68,7 @@ export function AttendanceTab({ event }: { event: EventDTO }) {
 
   return (
     <div className="space-y-4">
-      {data.shifts.map((s) => {
+      {shifts.map((s) => {
         const ended = now >= s.endAt;
         const marked = s.assignments.filter((a) => (draft[a.id] ?? a.status) !== 'assigned').length;
         return (
