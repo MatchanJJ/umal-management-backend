@@ -92,6 +92,15 @@ describe('checkEligibility (TRD §8.2)', () => {
     expect(e.hard).toEqual([]);
   });
 
+  it('not_on_team_is_hard', () => {
+    expect(checkEligibility(facts({ teamIds: [2] }), shift(), noPins).hard).toEqual(['NOT_ON_TEAM']);
+    expect(checkEligibility(facts({ teamIds: [2, 1] }), shift(), noPins).hard).toEqual([]);
+  });
+
+  it('shift_without_team_is_open_to_anyone', () => {
+    expect(checkEligibility(facts({ teamIds: [] }), shift({ teamId: null }), noPins).hard).toEqual([]);
+  });
+
   it('pinned_exclude_is_hard', () => {
     expect(checkEligibility(facts(), shift(), { include: [], exclude: [1] }).hard).toEqual(['PINNED_EXCLUDE']);
   });
@@ -111,6 +120,7 @@ describe('checkEligibility (TRD §8.2)', () => {
     const e = checkEligibility(
       facts({
         scheduleSubmitted: false,
+        teamIds: [],
         weeklyUnavailable: { 5: [{ start: '23:00', end: '24:00' }], 6: [{ start: '00:00', end: '01:00' }] },
         classesByWeekday: { 5: [{ start: '22:00', end: '23:00' }], 6: [{ start: '01:00', end: '02:00' }] },
         bookings: [
@@ -121,7 +131,7 @@ describe('checkEligibility (TRD §8.2)', () => {
       shift(FRI_TO_SAT),
       { include: [], exclude: [1] },
     );
-    expect(e).toEqual({ hard: ['ALREADY_ON_SHIFT', 'DOUBLE_BOOKED', 'UNAVAILABLE', 'SCHEDULE_MISSING', 'PINNED_EXCLUDE'], soft: ['CLASS_CONFLICT'] });
+    expect(e).toEqual({ hard: ['ALREADY_ON_SHIFT', 'NOT_ON_TEAM', 'DOUBLE_BOOKED', 'UNAVAILABLE', 'SCHEDULE_MISSING', 'PINNED_EXCLUDE'], soft: ['CLASS_CONFLICT'] });
   });
 });
 

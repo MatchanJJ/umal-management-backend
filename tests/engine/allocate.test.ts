@@ -31,6 +31,12 @@ describe('allocate (TRD §8.4 steps 1–4)', () => {
     expect([r.excluded, r.totalEligible]).toEqual([{ CLASS_CONFLICT: 2, UNAVAILABLE: 1 }, 5]);
   });
 
+  it('other_teams_are_skipped_not_counted_as_excluded', () => {
+    const cands = [...ranked([1, 2]), facts({ memberId: 9, teamIds: [2] }), facts({ memberId: 10, teamIds: [2], ...BLOCK })];
+    const r = allocate(cands, defaultConstraints(), noPins, ctx());
+    expect([r.picks.map((p) => p.memberId).sort(), r.excluded, r.totalEligible]).toEqual([[1, 2], {}, 2]);
+  });
+
   it('allow_class_conflicts_includes_soft', () => {
     const cands = [facts({ memberId: 6, termHours: 0, ...CLASS }), ...ranked([1, 2])];
     const r = allocate(cands, constraints({ allowClassConflicts: true }), noPins, ctx({ remainingSlots: 1 }));

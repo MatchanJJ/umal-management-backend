@@ -277,6 +277,8 @@ export const shifts = sqliteTable(
     startAt: text('start_at').notNull(),
     endAt: text('end_at').notNull(),
     requiredVolunteers: integer('required_volunteers').notNull(),
+    // Only this team's members can fill the shift. Nullable only because SQLite can't add a NOT NULL foreign key; every write requires it.
+    teamId: integer('team_id').references(() => teams.id),
     position: integer('position').notNull(),
     active: integer('active', { mode: 'boolean' }).notNull().default(true),
     createdAt: text('created_at').notNull(),

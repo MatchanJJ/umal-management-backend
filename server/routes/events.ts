@@ -47,6 +47,7 @@ type EventRow = Omit<EventDTO, 'shifts'>;
 
 const EVENT_COLS = `id, term_id AS termId, title, description, venue, start_at AS startAt, end_at AS endAt, status, cancel_reason AS cancelReason, version`;
 const SHIFT_COLS = `s.id, s.event_id AS eventId, s.label, s.start_at AS startAt, s.end_at AS endAt, s.required_volunteers AS requiredVolunteers, s.position,
+  s.team_id AS teamId, (SELECT t.name FROM teams t WHERE t.id = s.team_id) AS teamName,
   (SELECT COUNT(*) FROM assignments a WHERE a.shift_id = s.id AND a.status <> 'cancelled') AS activeCount`;
 
 async function readEvents(D: D1Database, where: string, binds: unknown[]): Promise<EventDTO[]> {
@@ -64,6 +65,8 @@ async function readEvents(D: D1Database, where: string, binds: unknown[]): Promi
     startAt: s.startAt,
     endAt: s.endAt,
     requiredVolunteers: s.requiredVolunteers,
+    teamId: s.teamId,
+    teamName: s.teamName,
     position: s.position,
     activeCount: s.activeCount,
   });
@@ -71,22 +74,30 @@ async function readEvents(D: D1Database, where: string, binds: unknown[]): Promi
 }
 const readEvent = async (D: D1Database, id: number) => (await readEvents(D, 'id = ?1', [id]))[0];
 
-/** Span + term for a final shift set, or an error response. */
-async function spanAndTerm(c: Context<AppEnv>, shifts: NewShift[]) {
+/** Span + term for a final shift set, or an error response. `current` = the event's shifts now, whose team may stay even if it was deactivated. */
+async function spanAndTerm(c: Context<AppEnv>, shifts: (NewShift & { id?: number })[], current: ShiftDTO[] = []) {
   const err = shiftSetError(shifts);
   if (err) return { error: apiError(c, 422, 'VALIDATION', err) };
   const startAt = shifts.reduce((m, s) => (s.startAt < m ? s.startAt : m), shifts[0].startAt);
   const endAt = shifts.reduce((m, s) => (s.endAt > m ? s.endAt : m), shifts[0].endAt);
-  const term = await termForDate(getDb(c.env), startAt.slice(0, 10));
+  const [term, teams] = await Promise.all([
+    termForDate(getDb(c.env), startAt.slice(0, 10)),
+    c.env.DB.prepare(`SELECT id, active FROM teams WHERE id IN (SELECT value FROM json_each(?1))`)
+      .bind(JSON.stringify([...new Set(shifts.map((s) => s.teamId))]))
+      .all<{ id: number; active: number }>(),
+  ]);
+  const kept = (s: (typeof shifts)[number]) => s.id !== undefined && current.some((x) => x.id === s.id && x.teamId === s.teamId);
+  const badTeam = shifts.find((s) => !teams.results.some((t) => t.id === s.teamId && (t.active === 1 || kept(s))));
+  if (badTeam) return { error: apiError(c, 422, 'VALIDATION', `${badTeam.label}: pick an active team`, { field: 'teamId' }) };
   if (!term) return { error: apiError(c, 422, 'NO_TERM_FOR_DATE', `No term covers ${startAt.slice(0, 10)}. Add the term in Settings first.`) };
   return { startAt, endAt, termId: term.id };
 }
 
 const insertShift = (D: D1Database, eventIdSql: string, s: NewShift, position: number, now: string, binds: unknown[] = []) =>
   D.prepare(
-    `INSERT INTO shifts (event_id, label, start_at, end_at, required_volunteers, position, created_at, updated_at)
-     VALUES (${eventIdSql}, ?${binds.length + 1}, ?${binds.length + 2}, ?${binds.length + 3}, ?${binds.length + 4}, ?${binds.length + 5}, ?${binds.length + 6}, ?${binds.length + 6})`,
-  ).bind(...binds, s.label, s.startAt, s.endAt, s.requiredVolunteers, position, now);
+    `INSERT INTO shifts (event_id, label, start_at, end_at, required_volunteers, team_id, position, created_at, updated_at)
+     VALUES (${eventIdSql}, ?${binds.length + 1}, ?${binds.length + 2}, ?${binds.length + 3}, ?${binds.length + 4}, ?${binds.length + 5}, ?${binds.length + 6}, ?${binds.length + 7}, ?${binds.length + 7})`,
+  ).bind(...binds, s.label, s.startAt, s.endAt, s.requiredVolunteers, s.teamId, position, now);
 
 // Removed shifts are kept (no hard deletes) but renamed so the label can be reused.
 const removeShift = (D: D1Database, id: number, now: string) =>
@@ -127,7 +138,7 @@ export const events = new Hono<AppEnv>()
   .post('/', ...requireStaff, validate('json', EventInput), async (c) => {
     const input = c.req.valid('json');
     const shifts: NewShift[] = input.shifts ?? [
-      { label: 'Main', startAt: input.startAt!, endAt: input.endAt!, requiredVolunteers: input.requiredVolunteers! },
+      { label: 'Main', startAt: input.startAt!, endAt: input.endAt!, requiredVolunteers: input.requiredVolunteers!, teamId: input.teamId! },
     ];
     const st = await spanAndTerm(c, shifts);
     if ('error' in st) return st.error;
@@ -167,18 +178,18 @@ export const events = new Hono<AppEnv>()
       const byId = new Map(current.shifts.map((s) => [s.id, s]));
       const unknown = p.shifts.find((s) => s.id !== undefined && !byId.has(s.id));
       if (unknown) return apiError(c, 422, 'VALIDATION', `Shift ${unknown.id} is not part of this event`);
-      // Schema §9 rule 3: staffed shifts can't be removed or moved; required can't drop below active.
+      // Schema §9 rule 3: staffed shifts can't be removed, moved or given to another team; required can't drop below active.
       for (const cur of current.shifts) {
         const next = p.shifts.find((s) => s.id === cur.id);
         const staffed = cur.activeCount > 0;
-        if (staffed && (!next || next.startAt !== cur.startAt || next.endAt !== cur.endAt)) {
+        if (staffed && (!next || next.startAt !== cur.startAt || next.endAt !== cur.endAt || next.teamId !== cur.teamId)) {
           return apiError(c, 409, 'SHIFT_HAS_ASSIGNMENTS', `Cancel the ${cur.activeCount} volunteer(s) on "${cur.label}" first`, { shiftId: cur.id });
         }
         if (next && next.requiredVolunteers < cur.activeCount) {
           return apiError(c, 422, 'VALIDATION', `"${cur.label}" already has ${cur.activeCount} volunteers`, { shiftId: cur.id });
         }
       }
-      const st = await spanAndTerm(c, p.shifts);
+      const st = await spanAndTerm(c, p.shifts, current.shifts);
       if ('error' in st) return st.error;
       span = st;
       const ordered = [...p.shifts].sort((a, b) => a.startAt.localeCompare(b.startAt));
@@ -190,15 +201,9 @@ export const events = new Hono<AppEnv>()
           writes.push(insertShift(D, '?1', s, i + 1, now, [id]), auditStmt(D, actor, 'shift.create', 'event', id, { label: s.label }));
         } else {
           writes.push(
-            D.prepare(`UPDATE shifts SET label = ?2, start_at = ?3, end_at = ?4, required_volunteers = ?5, position = ?6, updated_at = ?7 WHERE id = ?1`).bind(
-              s.id,
-              s.label,
-              s.startAt,
-              s.endAt,
-              s.requiredVolunteers,
-              i + 1,
-              now,
-            ),
+            D.prepare(
+              `UPDATE shifts SET label = ?2, start_at = ?3, end_at = ?4, required_volunteers = ?5, team_id = ?6, position = ?7, updated_at = ?8 WHERE id = ?1`,
+            ).bind(s.id, s.label, s.startAt, s.endAt, s.requiredVolunteers, s.teamId, i + 1, now),
           );
         }
       });
@@ -251,6 +256,7 @@ export const events = new Hono<AppEnv>()
       startAt: `${day(i)}T${d.startTime}`,
       endAt: endOf(day(i)),
       requiredVolunteers: d.requiredVolunteers,
+      teamId: d.teamId,
     }));
     const st = await spanAndTerm(c, shifts);
     if ('error' in st) return st.error;
@@ -260,7 +266,9 @@ export const events = new Hono<AppEnv>()
       ...current.shifts.map((s) => removeShift(D, s.id, now)),
       ...shifts.map((s, i) => insertShift(D, '?1', s, i + 1, now, [id])),
       D.prepare(`UPDATE events SET start_at = ?2, end_at = ?3, term_id = ?4 WHERE id = ?1`).bind(id, st.startAt, st.endAt, st.termId),
-      auditStmt(D, actor, 'shift.create', 'event', id, { daily: { from: d.fromDate, to: d.toDate, start: d.startTime, end: d.endTime, required: d.requiredVolunteers } }),
+      auditStmt(D, actor, 'shift.create', 'event', id, {
+        daily: { from: d.fromDate, to: d.toDate, start: d.startTime, end: d.endTime, required: d.requiredVolunteers, teamId: d.teamId },
+      }),
     ];
     if (!(await guardedBatch(D, id, d.expectedVersion, writes))) return conflict(c);
     return c.json(await readEvent(D, id));
@@ -312,6 +320,7 @@ export const events = new Hono<AppEnv>()
         startAt: s.startAt,
         endAt: s.endAt,
         requiredVolunteers: s.requiredVolunteers,
+        teamName: s.teamName,
         assignments: rows
           .filter((r) => r.shiftId === s.id)
           .map((r) =>
@@ -344,7 +353,8 @@ export const events = new Hono<AppEnv>()
     return c.json({ created: r.created, version: r.version }, 201);
   })
 
-  // Manual-add dialog (App Flow §6): every active member with their eligibility and score for one shift.
+  // Manual-add dialog (App Flow §6): every active member of the shift's team with their eligibility and score.
+  // A search also finds people outside the team, so the dialog can say why they can't be added.
   .get('/:id/candidates', ...requireStaff, validate('param', IdParam), validate('query', CandidatesQuery), async (c) => {
     const { id } = c.req.valid('param');
     const { shiftId, search, weights } = c.req.valid('query');
@@ -380,7 +390,11 @@ export const events = new Hono<AppEnv>()
           score: scoreCandidate(f, scoreCtx),
         };
       })
-      .filter((i) => !needle || [i.member.firstName, i.member.lastName, i.member.email, i.member.studentNumber].some((v) => v?.toLowerCase().includes(needle)))
+      .filter((i) =>
+        needle
+          ? [i.member.firstName, i.member.lastName, i.member.email, i.member.studentNumber].some((v) => v?.toLowerCase().includes(needle))
+          : !i.eligibility.hard.includes('NOT_ON_TEAM'),
+      )
       // Eligible first, then class conflicts, then the rest; best score first within each.
       .sort((a, b) => rank(a.eligibility) - rank(b.eligibility) || b.score.total - a.score.total);
     return c.json({ items });

@@ -61,10 +61,10 @@ describe('hard-rule audit', () => {
     await member([], [{ kind: 'date', date: '2027-03-06', startTime: '00:00', endTime: '03:00' }]);
 
     // Single-day (Thu), cross-midnight (Fri 22:00 → Sat 02:00) and a 3-day daily block (Mon–Wed).
-    const single = await call<Ev>('POST', '/events', { title: 'Open House', shifts: [{ label: 'Main', startAt: '2027-03-04T08:00', endAt: '2027-03-04T12:00', requiredVolunteers: 3 }] });
-    const night = await call<Ev>('POST', '/events', { title: 'Night Run', shifts: [{ label: 'Main', startAt: '2027-03-05T22:00', endAt: '2027-03-06T02:00', requiredVolunteers: 2 }] });
-    const summit0 = await call<Ev>('POST', '/events', { title: 'Summit', shifts: [{ label: 'Main', startAt: '2027-03-08T08:00', endAt: '2027-03-08T17:00', requiredVolunteers: 2 }] });
-    const summit = await call<Ev>('POST', `/events/${summit0.id}/shifts/daily`, { fromDate: '2027-03-08', toDate: '2027-03-10', startTime: '08:00', endTime: '17:00', requiredVolunteers: 2, expectedVersion: summit0.version });
+    const single = await call<Ev>('POST', '/events', { title: 'Open House', shifts: [{ label: 'Main', startAt: '2027-03-04T08:00', endAt: '2027-03-04T12:00', requiredVolunteers: 3, teamId: 1 }] });
+    const night = await call<Ev>('POST', '/events', { title: 'Night Run', shifts: [{ label: 'Main', startAt: '2027-03-05T22:00', endAt: '2027-03-06T02:00', requiredVolunteers: 2, teamId: 1 }] });
+    const summit0 = await call<Ev>('POST', '/events', { title: 'Summit', shifts: [{ label: 'Main', startAt: '2027-03-08T08:00', endAt: '2027-03-08T17:00', requiredVolunteers: 2, teamId: 1 }] });
+    const summit = await call<Ev>('POST', `/events/${summit0.id}/shifts/daily`, { fromDate: '2027-03-08', toDate: '2027-03-10', startTime: '08:00', endTime: '17:00', requiredVolunteers: 2, teamId: 1, expectedVersion: summit0.version });
     expect(summit.shifts).toHaveLength(3);
 
     // Manual: two clean candidates plus one explicit class-conflict override (soft, allowed).
@@ -89,8 +89,8 @@ describe('hard-rule audit', () => {
   it('hard_rule_audit_flags_injected_violations', async () => {
     // Written behind the API's back: a double booking and a shift over a date block.
     const [m1, m2] = [await member(), await member([], [{ kind: 'date', date: '2027-04-01', startTime: '00:00', endTime: '24:00' }])];
-    const a = await call<Ev>('POST', '/events', { title: 'A', shifts: [{ label: 'Main', startAt: '2027-04-01T08:00', endAt: '2027-04-01T12:00', requiredVolunteers: 3 }] });
-    const b = await call<Ev>('POST', '/events', { title: 'B', shifts: [{ label: 'Main', startAt: '2027-04-01T10:00', endAt: '2027-04-01T14:00', requiredVolunteers: 3 }] });
+    const a = await call<Ev>('POST', '/events', { title: 'A', shifts: [{ label: 'Main', startAt: '2027-04-01T08:00', endAt: '2027-04-01T12:00', requiredVolunteers: 3, teamId: 1 }] });
+    const b = await call<Ev>('POST', '/events', { title: 'B', shifts: [{ label: 'Main', startAt: '2027-04-01T10:00', endAt: '2027-04-01T14:00', requiredVolunteers: 3, teamId: 1 }] });
     const insert = (e: Ev, memberId: number) =>
       env.DB.prepare(`INSERT INTO assignments (event_id, shift_id, member_id, status, source, assigned_by, assigned_at) VALUES (?1, ?2, ?3, 'assigned', 'manual', ?3, ?4) RETURNING id`)
         .bind(e.id, e.shifts[0].id, memberId, new Date().toISOString())

@@ -42,6 +42,30 @@ test('adviser_creates_event_and_adds_two_members', async ({ page }) => {
   await expect(main.getByText(`${a} Tester`)).toBeVisible();
 });
 
+test('a_production_shift_only_offers_production_members', async ({ page }) => {
+  const [pia, amy] = [`Pia${runId}`, `Amy${runId}`];
+  await apiAs(`p.prod.${runId}4@umindanao.edu.ph`, 'member', pia, ['Production']);
+  await apiAs(`a.amb.${runId}5@umindanao.edu.ph`, 'member', amy);
+
+  await page.goto('/events/new/');
+  await page.getByLabel('Title').fill(`Shoot ${runId}`);
+  await page.getByLabel('Starts').fill('2027-08-05T08:00');
+  await page.getByLabel('Ends').fill('2027-08-05T12:00');
+  await page.getByLabel('Team').click();
+  await page.getByRole('option', { name: 'Production' }).click();
+  await page.getByRole('button', { name: 'Create event' }).click();
+
+  const main = page.getByRole('region', { name: 'Main' });
+  await expect(main.getByText(/^Production · /)).toBeVisible();
+  await main.getByRole('button', { name: 'Add volunteers' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(pia)).toBeVisible();
+  await expect(dialog.getByText(amy)).toHaveCount(0);
+  // Searching finds an ambassador, but says why they can't be added.
+  await dialog.getByLabel('Search members').fill(amy);
+  await expect(dialog.locator('label', { hasText: amy })).toContainText('Not on this team');
+});
+
 test('daily_event_staffs_two_shifts', async ({ page }) => {
   const c = `Cara${runId}`;
   await apiAs(`c.three.${runId}3@umindanao.edu.ph`, 'member', c);

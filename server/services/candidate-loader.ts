@@ -19,7 +19,7 @@ export type Loaded = {
   settings: Settings;
 };
 
-type ShiftRow = { id: number; label: string; start_at: string; end_at: string; required_volunteers: number };
+type ShiftRow = { id: number; label: string; start_at: string; end_at: string; required_volunteers: number; team_id: number | null };
 
 export async function loadCandidates(db: Db, eventId: number, opts: { memberIds?: number[]; shiftIds?: number[] } = {}): Promise<Loaded | null> {
   const D = db.$client;
@@ -30,7 +30,7 @@ export async function loadCandidates(db: Db, eventId: number, opts: { memberIds?
       `SELECT e.id, e.term_id AS termId, e.title, e.start_at AS startAt, e.end_at AS endAt, e.status, e.version, t.start_date AS termStart, t.end_date AS termEnd
        FROM events e JOIN terms t ON t.id = e.term_id WHERE e.id = ?1`,
     ).bind(eventId),
-    D.prepare(`SELECT id, label, start_at, end_at, required_volunteers FROM shifts WHERE event_id = ?1 AND active = 1 ORDER BY start_at, position`).bind(eventId),
+    D.prepare(`SELECT id, label, start_at, end_at, required_volunteers, team_id FROM shifts WHERE event_id = ?1 AND active = 1 ORDER BY start_at, position`).bind(eventId),
   ]);
   const row = (ev.results as (EventRow & { termStart: string; termEnd: string })[])[0];
   if (!row) return null;
@@ -52,7 +52,8 @@ export async function loadCandidates(db: Db, eventId: number, opts: { memberIds?
     D.prepare(
       `SELECT m.id, m.gender, m.year_level, m.batch_year, m.height_cm, c.code AS college_code,
               TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')) AS name, m.email,
-              EXISTS (SELECT 1 FROM class_schedules cs WHERE cs.member_id = m.id AND cs.term_id = ?2) AS submitted
+              EXISTS (SELECT 1 FROM class_schedules cs WHERE cs.member_id = m.id AND cs.term_id = ?2) AS submitted,
+              (SELECT json_group_array(tm.team_id) FROM team_members tm WHERE tm.member_id = m.id) AS team_ids
        FROM members m LEFT JOIN colleges c ON c.id = m.college_id
        WHERE m.role = 'member' AND m.status = 'active' AND m.onboarded_at IS NOT NULL
          AND (?1 IS NULL OR m.id IN (SELECT value FROM json_each(?1)))`,
@@ -97,6 +98,7 @@ export async function loadCandidates(db: Db, eventId: number, opts: { memberIds?
       startAt: x.start_at,
       endAt: x.end_at,
       requiredVolunteers: x.required_volunteers,
+      teamId: x.team_id,
       activeCount,
       termStart,
       termEnd,
@@ -112,7 +114,7 @@ export async function loadCandidates(db: Db, eventId: number, opts: { memberIds?
   const syStart = schoolYearStart(today, s['schoolYear.startMonth']);
   const byMember = new Map<number, CandidateFacts>();
   const names = new Map<number, string>();
-  for (const m of members.results as { id: number; gender: 'M' | 'F' | null; year_level: number | null; batch_year: number | null; height_cm: number | null; college_code: string | null; submitted: number; name: string; email: string }[]) {
+  for (const m of members.results as { id: number; gender: 'M' | 'F' | null; year_level: number | null; batch_year: number | null; height_cm: number | null; college_code: string | null; submitted: number; team_ids: string; name: string; email: string }[]) {
     names.set(m.id, m.name || m.email);
     byMember.set(m.id, {
       memberId: m.id,
@@ -121,6 +123,7 @@ export async function loadCandidates(db: Db, eventId: number, opts: { memberIds?
       yearLevel: m.year_level,
       isNew: m.batch_year === syStart,
       heightCm: m.height_cm,
+      teamIds: JSON.parse(m.team_ids) as number[],
       scheduleSubmitted: m.submitted === 1,
       classesByWeekday: {},
       weeklyUnavailable: {},

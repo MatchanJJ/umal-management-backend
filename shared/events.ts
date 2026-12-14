@@ -5,6 +5,8 @@ import { EndTime, TimeOfDay } from './schedule';
 /** Local 'YYYY-MM-DDTHH:MM' (Asia/Manila, no conversion). */
 export const LocalDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/, 'Use YYYY-MM-DDTHH:MM');
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+/** The team whose members fill the shift. */
+const TeamId = z.number().int().positive();
 
 export const ShiftInput = z
   .object({
@@ -13,6 +15,7 @@ export const ShiftInput = z
     startAt: LocalDateTime,
     endAt: LocalDateTime,
     requiredVolunteers: z.number().int().min(1).max(200),
+    teamId: TeamId,
   })
   .strict();
 export type ShiftInput = z.infer<typeof ShiftInput>;
@@ -23,18 +26,19 @@ const details = {
   venue: z.string().trim().max(120).nullish(),
 };
 
-/** Either a single block (startAt/endAt/requiredVolunteers → one "Main" shift) or explicit shifts. */
+/** Either a single block (startAt/endAt/requiredVolunteers/teamId → one "Main" shift) or explicit shifts. */
 export const EventInput = z
   .object({
     ...details,
     startAt: LocalDateTime.optional(),
     endAt: LocalDateTime.optional(),
     requiredVolunteers: z.number().int().min(1).max(200).optional(),
+    teamId: TeamId.optional(),
     shifts: z.array(ShiftInput.omit({ id: true })).min(1).max(30).optional(),
   })
   .strict()
-  .refine((e) => e.shifts || (e.startAt && e.endAt && e.requiredVolunteers), {
-    message: 'Give start, end and volunteers needed, or a list of shifts',
+  .refine((e) => e.shifts || (e.startAt && e.endAt && e.requiredVolunteers && e.teamId), {
+    message: 'Give start, end, volunteers needed and team, or a list of shifts',
     path: ['shifts'],
   });
 export type EventInput = z.infer<typeof EventInput>;
@@ -59,6 +63,7 @@ export const DailyShiftsInput = z
     startTime: TimeOfDay,
     endTime: EndTime,
     requiredVolunteers: z.number().int().min(1).max(200),
+    teamId: TeamId,
     expectedVersion: z.number().int().min(0),
   })
   .strict();
@@ -71,7 +76,18 @@ export const EventListQuery = z.object({
   to: isoDate.optional(),
 });
 
-export type ShiftDTO = { id: number; label: string; startAt: string; endAt: string; requiredVolunteers: number; position: number; activeCount: number };
+/** `teamId` is null only for a shift whose team was never set (none after migration 0009). */
+export type ShiftDTO = {
+  id: number;
+  label: string;
+  startAt: string;
+  endAt: string;
+  requiredVolunteers: number;
+  teamId: number | null;
+  teamName: string | null;
+  position: number;
+  activeCount: number;
+};
 export type EventDTO = {
   id: number;
   termId: number;

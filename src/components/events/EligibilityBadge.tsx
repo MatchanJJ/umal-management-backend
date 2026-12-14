@@ -6,6 +6,7 @@ export const REASON_LABEL: Record<string, string> = {
   UNAVAILABLE: 'Unavailable',
   DOUBLE_BOOKED: 'Double-booked',
   ALREADY_ON_SHIFT: 'Already added',
+  NOT_ON_TEAM: 'Not on this team',
   SCHEDULE_MISSING: 'Schedule missing',
   PINNED_EXCLUDE: 'Excluded',
 };

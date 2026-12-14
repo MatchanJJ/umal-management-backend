@@ -8,7 +8,7 @@ let adviserId: number;
 let member: Headers;
 let termId: number;
 
-type ShiftOut = { id: number; label: string; startAt: string; endAt: string; requiredVolunteers: number; activeCount: number };
+type ShiftOut = { id: number; label: string; startAt: string; endAt: string; requiredVolunteers: number; teamId: number; teamName: string; activeCount: number };
 type EventOut = { id: number; termId: number; status: string; version: number; startAt: string; endAt: string; shifts: ShiftOut[] };
 
 beforeAll(async () => {
@@ -26,14 +26,14 @@ function call(method: string, path: string, body: unknown, headers: Headers) {
   if (body !== undefined) h.set('content-type', 'application/json');
   return SELF.fetch(`http://x/api${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
 }
-const single = (startAt: string, endAt: string, extra: object = {}) => ({ title: 'Campus Tour', startAt, endAt, requiredVolunteers: 4, ...extra });
+const single = (startAt: string, endAt: string, extra: object = {}) => ({ title: 'Campus Tour', startAt, endAt, requiredVolunteers: 4, teamId: 1, ...extra });
 async function create(body: object): Promise<EventOut> {
   const res = await call('POST', '/events', body, adviser);
   expect(res.status, await res.clone().text()).toBe(201);
   return (await res.json()) as EventOut;
 }
 /** A shift as the client sends it back (no read-only fields). */
-const keep = (s: ShiftOut) => ({ id: s.id, label: s.label, startAt: s.startAt, endAt: s.endAt, requiredVolunteers: s.requiredVolunteers });
+const keep = (s: ShiftOut) => ({ id: s.id, label: s.label, startAt: s.startAt, endAt: s.endAt, requiredVolunteers: s.requiredVolunteers, teamId: s.teamId });
 const get = async (id: number, h = adviser) => (await (await call('GET', `/events/${id}`, undefined, h)).json()) as EventOut;
 async function assignRaw(eventId: number, shiftId: number) {
   const m = await signIn(env);
@@ -74,8 +74,8 @@ describe('create', () => {
       {
         title: 'Long',
         shifts: [
-          { label: 'Start', startAt: '2026-11-01T08:00', endAt: '2026-11-01T12:00', requiredVolunteers: 2 },
-          { label: 'End', startAt: '2026-11-15T08:00', endAt: '2026-11-15T12:00', requiredVolunteers: 2 },
+          { label: 'Start', startAt: '2026-11-01T08:00', endAt: '2026-11-01T12:00', requiredVolunteers: 2, teamId: 1 },
+          { label: 'End', startAt: '2026-11-15T08:00', endAt: '2026-11-15T12:00', requiredVolunteers: 2, teamId: 1 },
         ],
       },
       adviser,
@@ -94,7 +94,7 @@ describe('create', () => {
   });
 
   it('duplicate_shift_labels_422', async () => {
-    const s = { label: 'A', startAt: '2026-11-20T08:00', endAt: '2026-11-20T10:00', requiredVolunteers: 2 };
+    const s = { label: 'A', startAt: '2026-11-20T08:00', endAt: '2026-11-20T10:00', requiredVolunteers: 2, teamId: 1 };
     expect((await call('POST', '/events', { title: 'Dup', shifts: [s, { ...s, startAt: '2026-11-20T11:00', endAt: '2026-11-20T12:00' }] }, adviser)).status).toBe(422);
   });
 
@@ -109,7 +109,7 @@ describe('shifts', () => {
     const res = await call(
       'POST',
       `/events/${e.id}/shifts/daily`,
-      { fromDate: '2026-11-13', toDate: '2026-11-15', startTime: '08:00', endTime: '17:00', requiredVolunteers: 6, expectedVersion: e.version },
+      { fromDate: '2026-11-13', toDate: '2026-11-15', startTime: '08:00', endTime: '17:00', requiredVolunteers: 6, teamId: 1, expectedVersion: e.version },
       adviser,
     );
     expect(res.status).toBe(200);
@@ -126,8 +126,8 @@ describe('shifts', () => {
     const e = await create({
       title: 'Two',
       shifts: [
-        { label: 'AM', startAt: '2026-11-24T08:00', endAt: '2026-11-24T12:00', requiredVolunteers: 3 },
-        { label: 'PM', startAt: '2026-11-24T13:00', endAt: '2026-11-24T17:00', requiredVolunteers: 3 },
+        { label: 'AM', startAt: '2026-11-24T08:00', endAt: '2026-11-24T12:00', requiredVolunteers: 3, teamId: 1 },
+        { label: 'PM', startAt: '2026-11-24T13:00', endAt: '2026-11-24T17:00', requiredVolunteers: 3, teamId: 1 },
       ],
     });
     const [am, pm] = e.shifts;
@@ -151,7 +151,7 @@ describe('shifts', () => {
     const s = e.shifts[0];
     await assignRaw(e.id, s.id);
     await assignRaw(e.id, s.id);
-    const res = await call('PATCH', `/events/${e.id}`, { shifts: [{ ...keep(s), requiredVolunteers: 1 }], expectedVersion: 0 }, adviser);
+    const res = await call('PATCH', `/events/${e.id}`, { shifts: [{ ...keep(s), requiredVolunteers: 1, teamId: 1 }], expectedVersion: 0 }, adviser);
     expect(res.status).toBe(422);
   });
 
@@ -161,7 +161,7 @@ describe('shifts', () => {
     const res = await call(
       'PATCH',
       `/events/${e.id}`,
-      { shifts: [keep(s), { label: 'Wrap-up', startAt: '2026-11-27T18:00', endAt: '2026-11-27T21:00', requiredVolunteers: 2 }], expectedVersion: 0 },
+      { shifts: [keep(s), { label: 'Wrap-up', startAt: '2026-11-27T18:00', endAt: '2026-11-27T21:00', requiredVolunteers: 2, teamId: 1 }], expectedVersion: 0 },
       adviser,
     );
     expect(res.status).toBe(200);

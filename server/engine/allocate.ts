@@ -44,6 +44,8 @@ export function allocate(
       eligible.push({ f, score: scoreCandidate(f, scoreCtx), softFlags: e.soft, tie: fnv1a32(`${ctx.shiftId}:${f.memberId}`) });
       continue;
     }
+    // Other teams' members were never candidates for this shift, so they aren't tallied as excluded.
+    if (e.hard.includes('NOT_ON_TEAM')) continue;
     const reasons = c.allowClassConflicts ? e.hard : [...e.hard, ...e.soft.filter((r) => r === 'CLASS_CONFLICT')];
     for (const r of reasons) excluded[r] = (excluded[r] ?? 0) + 1;
   }

@@ -101,7 +101,7 @@ describe('PATCH /api/members/:id', () => {
   it('deactivated_member_not_candidate', async () => {
     const m = await volunteer();
     const ev = await json<{ id: number; shifts: { id: number }[] }>(
-      call('POST', '/events', { title: 'Fair', shifts: [{ label: 'Main', startAt: '2027-03-04T08:00', endAt: '2027-03-04T12:00', requiredVolunteers: 2 }] }),
+      call('POST', '/events', { title: 'Fair', shifts: [{ label: 'Main', startAt: '2027-03-04T08:00', endAt: '2027-03-04T12:00', requiredVolunteers: 2, teamId: 1 }] }),
     );
     const ids = async () => (await json<{ items: { member: { id: number } }[] }>(call('GET', `/events/${ev.id}/candidates?shiftId=${ev.shifts[0].id}`))).items.map((i) => i.member.id);
     expect(await ids()).toContain(m.id);
@@ -212,7 +212,7 @@ describe('dashboard', () => {
   it('candidates_accept_draft_weights_and_ai_health', async () => {
     await volunteer();
     const ev = await json<{ id: number; shifts: { id: number }[] }>(
-      call('POST', '/events', { title: 'Weights', shifts: [{ label: 'Main', startAt: '2027-03-05T08:00', endAt: '2027-03-05T12:00', requiredVolunteers: 2 }] }),
+      call('POST', '/events', { title: 'Weights', shifts: [{ label: 'Main', startAt: '2027-03-05T08:00', endAt: '2027-03-05T12:00', requiredVolunteers: 2, teamId: 1 }] }),
     );
     const res = await json<{ items: { score: { total: number; reliability: number } }[] }>(call('GET', `/events/${ev.id}/candidates?shiftId=${ev.shifts[0].id}&weights=0,0,10`));
     for (const i of res.items) expect(i.score.total).toBeCloseTo(10 * i.score.reliability);

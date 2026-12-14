@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { apiAs, ensureTerm, runId, signInAs } from './helpers';
+import { apiAs, ensureTerm, onAmbassadors, runId, signInAs } from './helpers';
 
 // The local API runs with AI_PROVIDER=fake (playwright.config.ts), a deterministic parser — no real LLM calls.
 test.beforeEach(async ({ page }) => {
@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function createEvent(page: Page, body: object): Promise<number> {
-  const res = await page.request.post('/api/events', { data: body });
+  const res = await page.request.post('/api/events', { data: await onAmbassadors(page, body) });
   expect(res.status(), await res.text()).toBe(201);
   return ((await res.json()) as { id: number }).id;
 }

@@ -5,28 +5,64 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TeamSelect } from '@/components/access/TeamSelect';
+import type { TeamRef } from '../../../shared/api';
 
-export type CustomShift = { id?: number; label: string; startAt: string; endAt: string; requiredVolunteers: number; activeCount?: number };
+/** `teamId` null = not picked yet (the form fills in the default team); `teamName` keeps a deactivated team pickable. */
+export type CustomShift = {
+  id?: number;
+  label: string;
+  startAt: string;
+  endAt: string;
+  requiredVolunteers: number;
+  teamId: number | null;
+  teamName?: string | null;
+  activeCount?: number;
+};
 export type ShiftsValue = {
   mode: 'single' | 'daily' | 'custom';
-  single: { startAt: string; endAt: string; requiredVolunteers: number };
-  daily: { fromDate: string; toDate: string; startTime: string; endTime: string; requiredVolunteers: number };
+  single: { startAt: string; endAt: string; requiredVolunteers: number; teamId: number | null };
+  daily: { fromDate: string; toDate: string; startTime: string; endTime: string; requiredVolunteers: number; teamId: number | null };
   custom: CustomShift[];
 };
 
 export const emptyShifts = (): ShiftsValue => ({
   mode: 'single',
-  single: { startAt: '', endAt: '', requiredVolunteers: 4 },
-  daily: { fromDate: '', toDate: '', startTime: '08:00', endTime: '17:00', requiredVolunteers: 4 },
-  custom: [{ label: 'Day 1', startAt: '', endAt: '', requiredVolunteers: 4 }],
+  single: { startAt: '', endAt: '', requiredVolunteers: 4, teamId: null },
+  daily: { fromDate: '', toDate: '', startTime: '08:00', endTime: '17:00', requiredVolunteers: 4, teamId: null },
+  custom: [{ label: 'Day 1', startAt: '', endAt: '', requiredVolunteers: 4, teamId: null }],
+});
+
+/** Gives every shift without a team the default one. */
+export const withTeam = (v: ShiftsValue, teamId: number | null): ShiftsValue => ({
+  ...v,
+  single: { ...v.single, teamId: v.single.teamId ?? teamId },
+  daily: { ...v.daily, teamId: v.daily.teamId ?? teamId },
+  custom: v.custom.map((s) => ({ ...s, teamId: s.teamId ?? teamId })),
 });
 
 function Num({ id, value, onChange }: { id: string; value: number; onChange: (n: number) => void }) {
   return <Input id={id} type="number" min={1} max={200} className="w-24" value={value} onChange={(e) => onChange(Number(e.target.value))} />;
 }
 
-/** App Flow §5 schedule section: Single block · Daily block · Custom shifts. */
-export function ShiftsEditor({ value, onChange, allowModes = ['single', 'daily', 'custom'] }: { value: ShiftsValue; onChange: (v: ShiftsValue) => void; allowModes?: ShiftsValue['mode'][] }) {
+/** Only the team's members can fill the shift. */
+function Team({ id, teams, value, current, onChange, disabled }: { id: string; teams: TeamRef[]; value: number | null; current?: TeamRef; onChange: (id: number) => void; disabled?: boolean }) {
+  const options = current && !teams.some((t) => t.id === current.id) ? [...teams, current] : teams;
+  return <TeamSelect id={id} teams={options} value={value === null ? '' : String(value)} onChange={(v) => onChange(Number(v))} none={false} disabled={disabled} className="w-40" />;
+}
+
+/** App Flow §5 schedule section: Single block · Daily block · Custom shifts. `teams` = the active teams. */
+export function ShiftsEditor({
+  value,
+  onChange,
+  teams,
+  allowModes = ['single', 'daily', 'custom'],
+}: {
+  value: ShiftsValue;
+  onChange: (v: ShiftsValue) => void;
+  teams: TeamRef[];
+  allowModes?: ShiftsValue['mode'][];
+}) {
   const set = <K extends keyof ShiftsValue>(k: K, v: ShiftsValue[K]) => onChange({ ...value, [k]: v });
   const { single, daily, custom } = value;
   const crossesMidnight = single.startAt && single.endAt && single.endAt.slice(0, 10) > single.startAt.slice(0, 10);
@@ -58,6 +94,10 @@ export function ShiftsEditor({ value, onChange, allowModes = ['single', 'daily',
             <Label htmlFor="single-req">Volunteers needed</Label>
             <Num id="single-req" value={single.requiredVolunteers} onChange={(n) => set('single', { ...single, requiredVolunteers: n })} />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="single-team">Team</Label>
+            <Team id="single-team" teams={teams} value={single.teamId} onChange={(teamId) => set('single', { ...single, teamId })} />
+          </div>
           {crossesMidnight && <p className="pb-2 text-xs text-muted-foreground">Crosses midnight</p>}
         </div>
       )}
@@ -84,6 +124,10 @@ export function ShiftsEditor({ value, onChange, allowModes = ['single', 'daily',
             <div className="space-y-1.5">
               <Label htmlFor="daily-req">Volunteers per day</Label>
               <Num id="daily-req" value={daily.requiredVolunteers} onChange={(n) => set('daily', { ...daily, requiredVolunteers: n })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="daily-team">Team</Label>
+              <Team id="daily-team" teams={teams} value={daily.teamId} onChange={(teamId) => set('daily', { ...daily, teamId })} />
             </div>
           </div>
           <p className="text-xs text-muted-foreground">Creates one shift per day, labelled Day 1, Day 2, …</p>
@@ -121,6 +165,19 @@ export function ShiftsEditor({ value, onChange, allowModes = ['single', 'daily',
                   </Label>
                   <Num id={`sh-req-${i}`} value={s.requiredVolunteers} onChange={(n) => update({ requiredVolunteers: n })} />
                 </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`sh-team-${i}`} className="text-xs">
+                    Team
+                  </Label>
+                  <Team
+                    id={`sh-team-${i}`}
+                    teams={teams}
+                    value={s.teamId}
+                    current={s.teamId !== null && s.teamName ? { id: s.teamId, name: s.teamName } : undefined}
+                    onChange={(teamId) => update({ teamId })}
+                    disabled={staffed}
+                  />
+                </div>
                 <Button
                   type="button"
                   variant="ghost"
@@ -132,15 +189,16 @@ export function ShiftsEditor({ value, onChange, allowModes = ['single', 'daily',
                 >
                   <Trash2Icon className="size-4" />
                 </Button>
-                {staffed && <p className="w-full text-xs text-muted-foreground">Has {s.activeCount} volunteer(s): times are locked until they&apos;re cancelled.</p>}
+                {staffed && <p className="w-full text-xs text-muted-foreground">Has {s.activeCount} volunteer(s): times and team are locked until they&apos;re cancelled.</p>}
               </div>
             );
           })}
+          {/* A new shift starts on the previous shift's team. */}
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => set('custom', [...custom, { label: `Shift ${custom.length + 1}`, startAt: '', endAt: '', requiredVolunteers: 4 }])}
+            onClick={() => set('custom', [...custom, { label: `Shift ${custom.length + 1}`, startAt: '', endAt: '', requiredVolunteers: 4, teamId: custom.at(-1)?.teamId ?? null }])}
           >
             <PlusIcon className="size-4" aria-hidden /> Add shift
           </Button>

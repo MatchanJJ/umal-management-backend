@@ -1,7 +1,7 @@
 'use client';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { TeamDTO } from '../../../shared/api';
+import type { TeamDTO, TeamRef } from '../../../shared/api';
 
 /** The team a new member joins when approved: Ambassadors if it's active, else the first active team. */
 export function defaultTeam(teams: TeamDTO[] | undefined): string {
@@ -19,17 +19,22 @@ export function TeamSelect({
   label,
   size = 'default',
   className,
+  disabled,
+  none = true,
 }: {
-  teams: TeamDTO[];
+  teams: TeamRef[];
   value: string;
   onChange: (v: string) => void;
   id?: string;
   label?: string;
   size?: 'sm' | 'default';
   className?: string;
+  disabled?: boolean;
+  /** Offer "No team". */
+  none?: boolean;
 }) {
   return (
-    <Select value={value} onValueChange={onChange}>
+    <Select value={value} onValueChange={onChange} disabled={disabled}>
       <SelectTrigger id={id} size={size} aria-label={label} className={className}>
         <SelectValue />
       </SelectTrigger>
@@ -39,7 +44,7 @@ export function TeamSelect({
             {t.name}
           </SelectItem>
         ))}
-        <SelectItem value="none">No team</SelectItem>
+        {none && <SelectItem value="none">No team</SelectItem>}
       </SelectContent>
     </Select>
   );

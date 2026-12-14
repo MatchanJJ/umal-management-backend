@@ -28,8 +28,8 @@ it('roster_groups_active_assignments_by_shift_with_names', async () => {
     await json('POST', '/events', {
       title: 'Fair',
       shifts: [
-        { label: 'AM', startAt: '2027-03-04T08:00', endAt: '2027-03-04T12:00', requiredVolunteers: 3 },
-        { label: 'PM', startAt: '2027-03-04T13:00', endAt: '2027-03-04T17:00', requiredVolunteers: 2 },
+        { label: 'AM', startAt: '2027-03-04T08:00', endAt: '2027-03-04T12:00', requiredVolunteers: 3, teamId: 1 },
+        { label: 'PM', startAt: '2027-03-04T13:00', endAt: '2027-03-04T17:00', requiredVolunteers: 2, teamId: 1 },
       ],
     })
   ).json()) as { id: number; shifts: { id: number }[] };
