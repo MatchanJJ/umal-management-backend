@@ -134,6 +134,8 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | Fairness report, audit log | | ✅ | ✅ |
 | Grant admin; change an admin account (role, status, erase, access request) | | | ✅ |
 
+**Lead roles** (Settings → Roles, e.g. Production Lead) are defined by staff and given to members. A role says which teams' shifts it may staff (on any event, or only on events with a given tag), whether it may also mark attendance and use AssignAI on those shifts, and which tagged events it may create and edit. A member's lead powers are the union of their **active** roles. Roles grant no powers yet: the routes above are still staff-only until the lead permission rules land (`server/services/permissions.ts`).
+
 **Lock-out guards:** nobody can change their own role or status (403). An adviser can't grant admin or touch an admin account (403). The last active staff member (adviser or admin) can't be demoted or deactivated (409 `LAST_ADVISER`).
 
 ## 6. API
@@ -146,7 +148,7 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 
 | Method & path | Role | Purpose |
 |---|---|---|
-| `GET /api/me` | any session | `{ user, member?, accessStatus, onboarded, activeTerm, scheduleSubmitted }` |
+| `GET /api/me` | any session | `{ user, member?, access, accessStatus, onboarded, activeTerm, scheduleSubmitted }`. `access = { staff, roles, canCreateEvents }`: `roles` are the member's active lead roles; `canCreateEvents` is true for staff, or with an active role that has `canEvents` and at least one event tag |
 | `POST /api/me/onboarding` | approved | Complete profile (FR-5) |
 | `PATCH /api/me/profile` | onboarded | Edit own profile (not role or email) |
 | `GET /api/me/schedule?termId` · `PUT /api/me/schedule` | member | Replace the whole class schedule for a term (idempotent) |
@@ -158,9 +160,11 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | `GET /api/access-requests?status` | adviser | Queue |
 | `POST /api/access-requests/bulk` | adviser | Pre-approve `{ emails[], role, teamIds? }`. Members join `teamIds` when their member row is created |
 | `POST /api/access-requests/:id/approve` `{ role, teamIds? }` · `/reject` `{ note? }` | adviser | Decide. Members join `teamIds` (active teams only) |
-| `GET /api/members?search&college&role&status&team` · `GET /api/members/:id` | adviser | Directory (with team names; `team=<id>` or `team=none`), detail with term stats and teams. `status=due` lists inactive members deactivated over 365 days ago and not yet erased (retention, runbook §9). |
+| `GET /api/members?search&college&role&status&team` · `GET /api/members/:id` | adviser | Directory (with team names; `team=<id>` or `team=none`), detail with term stats, teams and lead roles. `status=due` lists inactive members deactivated over 365 days ago and not yet erased (retention, runbook §9). |
 | `PATCH /api/members/:id` `{ role?, status? }` | adviser | Role/status changes (audited, lock-out guards §5) |
 | `PUT /api/members/:id/teams` `{ teamIds }` | adviser | Replace a member's teams (audited `member.teams_change` with team names) |
+| `PUT /api/members/:id/lead-roles` `{ roleIds }` | adviser | Replace a member's lead roles (audited `member.lead_roles_change` with role names). Members only: 422 for advisers and admins |
+| `GET /api/lead-roles` · `POST /api/lead-roles` · `PATCH /api/lead-roles/:id` | adviser | Lead roles with their rules by name and active member count. Body: `{ name, canAttendance, canEvents, canAssignai, staffing: [{ teamId, tagId \| null }], eventTagIds, active? }` (`POST` needs only `name`; on `PATCH`, `staffing` and `eventTagIds` are full sets and are left alone without them). Unknown team or tag 422; names unique, case-insensitive. Audited `lead_role.create` / `lead_role.update` with teams and tags by name |
 | `GET /api/teams?all` · `POST /api/teams` `{ name }` · `PATCH /api/teams/:id` `{ name?, active? }` | GET any (`all=1` adviser), write adviser | Teams (Ambassadors, Production, …). Names are unique, case-insensitive |
 | `GET /api/tags?all` · `POST /api/tags` `{ name }` · `PATCH /api/tags/:id` `{ name?, active? }` | GET any (`all=1` adviser), write adviser | Event tags (Video shoot, Photoshoot, …), each with how many events carry it. Names are unique, case-insensitive. Audited `tag.create` / `tag.update` |
 | `POST /api/members/:id/erase` `{ confirmEmail }` | adviser | Erase a member's personal data on request (RA 10173). Deactivates them, then scrubs their data in one batch; service records stay without a name. Not for advisers or yourself. |

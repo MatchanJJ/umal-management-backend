@@ -315,6 +315,61 @@ export const eventTagLinks = sqliteTable(
   (t) => [primaryKey({ columns: [t.eventId, t.tagId] }), index('event_tag_links_tag').on(t.tagId)],
 );
 
+// ── Lead roles ────────────────────────────────────────────────────────────
+// Staff define them in Settings → Roles (e.g. Production Lead) and give them to members. A member's powers are the union of their active roles.
+export const leadRoles = sqliteTable('lead_roles', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: textNocase('name').notNull().unique(),
+  canAttendance: integer('can_attendance', { mode: 'boolean' }).notNull().default(false),
+  canEvents: integer('can_events', { mode: 'boolean' }).notNull().default(false),
+  canAssignai: integer('can_assignai', { mode: 'boolean' }).notNull().default(false),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+});
+
+/** The role may staff this team's shifts on events with this tag; a null tag means any event. */
+export const leadRoleStaffing = sqliteTable(
+  'lead_role_staffing',
+  {
+    roleId: integer('role_id')
+      .notNull()
+      .references(() => leadRoles.id),
+    teamId: integer('team_id')
+      .notNull()
+      .references(() => teams.id),
+    tagId: integer('tag_id').references(() => eventTags.id),
+  },
+  // ifnull: SQLite treats NULLs as distinct, so a plain unique would allow two "any event" rows.
+  (t) => [uniqueIndex('lead_role_staffing_unique').on(t.roleId, t.teamId, sql`ifnull(${t.tagId}, 0)`)],
+);
+
+/** With can_events: the tags of events the role may create and edit. */
+export const leadRoleEventTags = sqliteTable(
+  'lead_role_event_tags',
+  {
+    roleId: integer('role_id')
+      .notNull()
+      .references(() => leadRoles.id),
+    tagId: integer('tag_id')
+      .notNull()
+      .references(() => eventTags.id),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.tagId] })],
+);
+
+export const memberLeadRoles = sqliteTable(
+  'member_lead_roles',
+  {
+    memberId: integer('member_id')
+      .notNull()
+      .references(() => members.id),
+    roleId: integer('role_id')
+      .notNull()
+      .references(() => leadRoles.id),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.roleId] }), index('member_lead_roles_role').on(t.roleId)],
+);
+
 export const aiSessions = sqliteTable(
   'ai_sessions',
   {

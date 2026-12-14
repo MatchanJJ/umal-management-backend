@@ -28,6 +28,7 @@ import type { Settings } from '../../shared/settings';
 type Weights = Settings['scoring.weights'];
 import type { AssignmentDTO, CreateAssignmentsInput, MarkAttendanceInput } from '../../shared/assignments';
 import type { EventDTO, EventInput, EventPatch, TagDTO } from '../../shared/events';
+import type { LeadRoleDTO, LeadRolePatch, LeadRoleRef } from '../../shared/lead-roles';
 import type { FairnessReport } from '../../shared/reports';
 import type { SessionResponse, TurnResponse } from '../../shared/ai';
 import type { Constraints, Pins } from '../../shared/constraints';
@@ -298,6 +299,33 @@ export function useSaveTag() {
           ? await client.api.tags[':id'].$patch({ param: { id: String(id) }, json })
           : await client.api.tags.$post({ json: json as { name: string } }),
       ),
+    onSuccess,
+  });
+}
+
+export function useLeadRoles() {
+  return useQuery({ queryKey: ['lead-roles'], queryFn: async () => unwrap<LeadRoleDTO[]>(await client.api['lead-roles'].$get()) });
+}
+
+/** Create (no id; name required) or edit a lead role. `staffing` and `eventTagIds` are full sets. */
+export function useSaveLeadRole() {
+  const onSuccess = useInvalidate(['lead-roles'], ['member']);
+  return useMutation({
+    mutationFn: async ({ id, ...json }: LeadRolePatch & { id?: number }) =>
+      unwrap<LeadRoleDTO>(
+        id
+          ? await client.api['lead-roles'][':id'].$patch({ param: { id: String(id) }, json })
+          : await client.api['lead-roles'].$post({ json: json as LeadRolePatch & { name: string } }),
+      ),
+    onSuccess,
+  });
+}
+
+export function useSetMemberLeadRoles(id: number) {
+  const onSuccess = useInvalidate(['member'], ['lead-roles']);
+  return useMutation({
+    mutationFn: async (roleIds: number[]) =>
+      unwrap<LeadRoleRef[]>(await client.api.members[':id']['lead-roles'].$put({ param: { id: String(id) }, json: { roleIds } })),
     onSuccess,
   });
 }

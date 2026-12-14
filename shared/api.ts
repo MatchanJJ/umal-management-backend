@@ -1,5 +1,6 @@
 // API response shapes shared by the client and server.
 import { z } from 'zod';
+import type { Access } from './lead-roles';
 import { ACCESS_STATUS, AUDIT_ACTIONS, ENTITY_TYPES, MEMBER_STATUS, ROLES, type AccessStatus, type AuditAction, type MemberStatus, type Role } from './enums';
 
 export type MemberDTO = {
@@ -39,6 +40,8 @@ export type MeResponse = {
   /** Privacy notice acknowledged (RA 10173); the gate shows it before onboarding and to existing users once. */
   privacyAcked: boolean;
   member: MemberDTO | null;
+  /** Staff, or the lead roles this member holds (TRD §5). */
+  access: Access;
   activeTerm: TermDTO | null;
   scheduleSubmitted: boolean;
 };
@@ -129,6 +132,7 @@ export type MemberDetail = {
   stats: MemberStats; // active term
   assignments: MemberHistoryItem[]; // newest first
   teams: TeamRef[];
+  leadRoles: { id: number; name: string }[];
 };
 
 export type TeamRef = { id: number; name: string };

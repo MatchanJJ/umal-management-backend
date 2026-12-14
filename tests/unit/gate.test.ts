@@ -15,6 +15,7 @@ function me(over: Partial<MeResponse> & { role?: Role } = {}): MeState {
       onboarded: true,
       privacyAcked: true,
       member: { id: 1, email: 'a@umindanao.edu.ph', role, status: 'active' } as MeResponse['member'],
+      access: { staff: role !== 'member', roles: [], canCreateEvents: role !== 'member' },
       activeTerm: null,
       scheduleSubmitted: true,
       ...rest,

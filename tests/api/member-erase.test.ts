@@ -40,6 +40,9 @@ async function richMember() {
   await env.DB.prepare(`INSERT INTO unavailability (member_id, term_id, kind, day_of_week, start_time, end_time, reason, created_at) VALUES (?1, ?2, 'weekly', 6, '08:00', '12:00', 'Therapy', ?3)`)
     .bind(id, termId, NOW)
     .run();
+  // A team (Ambassadors, from sign-in) and a lead role.
+  await env.DB.prepare(`INSERT INTO lead_roles (name, created_at) VALUES (?1, ?2)`).bind(`Erase lead ${id}`, NOW).run();
+  await env.DB.prepare(`INSERT INTO member_lead_roles (member_id, role_id) SELECT ?1, id FROM lead_roles WHERE name = ?2`).bind(id, `Erase lead ${id}`).run();
   // One past shift (kept as a service record) and one future shift with a "can't make it" request (freed).
   const event = async (start: string, end: string) => {
     const e = (await one<{ id: number }>(
@@ -84,6 +87,8 @@ describe('POST /api/members/:id/erase', () => {
     expect(await count(`SELECT COUNT(*) AS n FROM access_requests WHERE lower(email) = lower(?1)`, m.email)).toBe(0);
     expect(await count(`SELECT COUNT(*) AS n FROM class_schedules WHERE member_id = ?1`, m.id)).toBe(0);
     expect(await count(`SELECT COUNT(*) AS n FROM unavailability WHERE member_id = ?1`, m.id)).toBe(0);
+    expect(await count(`SELECT COUNT(*) AS n FROM team_members WHERE member_id = ?1`, m.id)).toBe(0);
+    expect(await count(`SELECT COUNT(*) AS n FROM member_lead_roles WHERE member_id = ?1`, m.id)).toBe(0);
 
     // Service record kept; the future shift freed by deactivation; no free text left behind.
     expect(await one(`SELECT status FROM assignments WHERE id = ?1`, m.past)).toEqual({ status: 'attended' });

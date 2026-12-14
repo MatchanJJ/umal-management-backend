@@ -46,6 +46,11 @@ erDiagram
   teams ||--o{ shifts : "filled by"
   events ||--o{ event_tag_links : tagged
   event_tags ||--o{ event_tag_links : "used by"
+  lead_roles ||--o{ lead_role_staffing : "may staff"
+  teams ||--o{ lead_role_staffing : "shifts of"
+  lead_roles ||--o{ lead_role_event_tags : "may create/edit"
+  lead_roles ||--o{ member_lead_roles : "given as"
+  members ||--o{ member_lead_roles : holds
   shifts ||--o{ assignments : staffs
   members ||--o{ assignments : serves
   ai_sessions ||--o{ ai_turns : has
@@ -249,6 +254,36 @@ CREATE TABLE event_tag_links (
 );
 CREATE INDEX event_tag_links_tag ON event_tag_links(tag_id);
 
+-- ── Lead roles ────────────────────────────────────────────────────────────
+-- Staff define them in Settings → Roles (e.g. Production Lead) and give them to members. Powers = union of the member's active roles.
+CREATE TABLE lead_roles (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  name            TEXT COLLATE NOCASE NOT NULL UNIQUE,
+  can_attendance  INTEGER NOT NULL DEFAULT 0,   -- on shifts the role may staff
+  can_events      INTEGER NOT NULL DEFAULT 0,   -- create/edit events tagged with lead_role_event_tags
+  can_assignai    INTEGER NOT NULL DEFAULT 0,   -- on shifts the role may staff
+  active          INTEGER NOT NULL DEFAULT 1,   -- 0 = grants nothing
+  created_at      TEXT NOT NULL
+);
+-- "May staff this team's shifts on events with this tag"; NULL tag = any event.
+CREATE TABLE lead_role_staffing (
+  role_id  INTEGER NOT NULL REFERENCES lead_roles(id),
+  team_id  INTEGER NOT NULL REFERENCES teams(id),
+  tag_id   INTEGER REFERENCES event_tags(id)
+);
+CREATE UNIQUE INDEX lead_role_staffing_unique ON lead_role_staffing(role_id, team_id, ifnull(tag_id, 0)); -- NULLs are distinct in a plain UNIQUE
+CREATE TABLE lead_role_event_tags (
+  role_id  INTEGER NOT NULL REFERENCES lead_roles(id),
+  tag_id   INTEGER NOT NULL REFERENCES event_tags(id),
+  PRIMARY KEY (role_id, tag_id)
+);
+CREATE TABLE member_lead_roles (
+  member_id  INTEGER NOT NULL REFERENCES members(id),
+  role_id    INTEGER NOT NULL REFERENCES lead_roles(id),
+  PRIMARY KEY (member_id, role_id)
+);
+CREATE INDEX member_lead_roles_role ON member_lead_roles(role_id);
+
 CREATE TABLE assignments (
   id                    INTEGER PRIMARY KEY AUTOINCREMENT,
   event_id              INTEGER NOT NULL REFERENCES events(id),   -- denormalized from shift for queries
@@ -321,7 +356,7 @@ CREATE TABLE audit_log (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   actor_id      INTEGER REFERENCES members(id),   -- NULL = system
   action        TEXT NOT NULL,                    -- see §5
-  entity_type   TEXT NOT NULL,                    -- 'event' | 'assignment' | 'member' | 'access_request' | 'term' | 'settings' | 'catalog' | 'team' | 'tag'
+  entity_type   TEXT NOT NULL,                    -- 'event' | 'assignment' | 'member' | 'access_request' | 'term' | 'settings' | 'catalog' | 'team' | 'tag' | 'lead_role'
   entity_id     INTEGER,
   data_json     TEXT NOT NULL DEFAULT '{}',
   created_at    TEXT NOT NULL
@@ -349,7 +384,7 @@ CREATE TABLE settings (
 | Assignment status | `assigned`, `attended`, `no_show`, `excused`, `cancelled` |
 | Assignment source | `ai`, `manual` |
 | Eligibility reason | `ALREADY_ON_SHIFT`, `NOT_ON_TEAM`, `DOUBLE_BOOKED`, `UNAVAILABLE`, `SCHEDULE_MISSING`, `CLASS_CONFLICT`, `PINNED_EXCLUDE` |
-| Audit actions | `access.approve`, `access.reject`, `access.bulk_approve`, `member.role_change`, `member.status_change`, `member.onboard`, `member.erase`, `member.teams_change`, `team.create`, `team.update`, `tag.create`, `tag.update`, `event.create`, `event.update`, `event.publish`, `event.cancel`, `shift.create`, `shift.update`, `shift.remove`, `assignment.create`, `assignment.override_conflict`, `assignment.cancel`, `assignment.cancel_request`, `assignment.cancel_request_reject`, `attendance.mark`, `term.create`, `term.activate`, `settings.update`, `catalog.update` |
+| Audit actions | `access.approve`, `access.reject`, `access.bulk_approve`, `member.role_change`, `member.status_change`, `member.onboard`, `member.erase`, `member.teams_change`, `member.lead_roles_change`, `team.create`, `team.update`, `tag.create`, `tag.update`, `lead_role.create`, `lead_role.update`, `event.create`, `event.update`, `event.publish`, `event.cancel`, `shift.create`, `shift.update`, `shift.remove`, `assignment.create`, `assignment.override_conflict`, `assignment.cancel`, `assignment.cancel_request`, `assignment.cancel_request_reject`, `attendance.mark`, `term.create`, `term.activate`, `settings.update`, `catalog.update` |
 
 ## 6. Settings keys (defaults)
 

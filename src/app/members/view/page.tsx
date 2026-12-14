@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { AdviserShell } from '@/components/layout/AdviserShell';
 import { AppGate } from '@/components/layout/AppGate';
 import { AssignmentStatus } from '@/components/member/AssignmentStatus';
-import { MemberTeams } from '@/components/members/MemberTeams';
+import { MemberLeadRoles, MemberTeams } from '@/components/members/MemberTeams';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -155,6 +155,7 @@ function Profile({ viewer }: { viewer: { id: number; role: Role } }) {
       </section>
 
       {m.role === 'member' && <MemberTeams key={data.teams.map((t) => t.id).join()} memberId={m.id} current={data.teams} readOnly={!!m.erasedAt} />}
+      {m.role === 'member' && <MemberLeadRoles key={data.leadRoles.map((r) => r.id).join()} memberId={m.id} current={data.leadRoles} readOnly={!!m.erasedAt} />}
 
       <section aria-labelledby="profile-title" className="space-y-2">
         <h3 id="profile-title" className="font-semibold">
