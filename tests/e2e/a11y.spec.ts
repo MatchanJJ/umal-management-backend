@@ -78,4 +78,7 @@ test('adviser_screens', async ({ page, browser }) => {
     await page.getByRole('tab', { name: tab }).click();
     await audit(page, `/events/view/ ${tab} tab`, false);
   }
+  await page.goto('/settings/');
+  await page.getByRole('tab', { name: 'Teams' }).click();
+  await audit(page, '/settings/ Teams tab', false);
 });

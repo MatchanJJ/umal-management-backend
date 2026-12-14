@@ -17,7 +17,8 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { useAccessRequests, useApproveAccess, useRejectAccess } from '@/lib/api';
+import { useAccessRequests, useApproveAccess, useRejectAccess, useTeams } from '@/lib/api';
+import { defaultTeam, teamIdsOf, TeamSelect } from './TeamSelect';
 import type { AccessRequestDTO } from '../../../shared/api';
 import type { AccessStatus } from '../../../shared/enums';
 
@@ -80,6 +81,8 @@ export function RequestsTable({ status }: { status: AccessStatus }) {
   const { data, isLoading, isError } = useAccessRequests(status, page);
   const approve = useApproveAccess();
   const [rejecting, setRejecting] = useState<AccessRequestDTO | null>(null);
+  const teams = useTeams();
+  const [teamFor, setTeamFor] = useState<Record<number, string>>({});
 
   if (isLoading) return <Skeleton className="h-48 w-full" />;
   if (isError || !data) return <p className="text-sm text-destructive">Couldn&apos;t load requests.</p>;
@@ -123,12 +126,22 @@ export function RequestsTable({ status }: { status: AccessStatus }) {
                   <div className="flex justify-end gap-2">
                     {status !== 'approved' && (
                       <>
+                        {teams.data && (
+                          <TeamSelect
+                            teams={teams.data}
+                            size="sm"
+                            className="w-36"
+                            label={`Team for ${r.email}`}
+                            value={teamFor[r.id] ?? defaultTeam(teams.data)}
+                            onChange={(v) => setTeamFor((t) => ({ ...t, [r.id]: v }))}
+                          />
+                        )}
                         <Button
                           size="sm"
                           disabled={approve.isPending}
                           onClick={() =>
                             approve.mutate(
-                              { id: r.id, role: 'member' },
+                              { id: r.id, role: 'member', teamIds: teamIdsOf(teamFor[r.id] ?? defaultTeam(teams.data)) },
                               { onSuccess: () => toast.success(`Approved ${r.email} as member`), onError: (e) => toast.error(e.message) },
                             )
                           }

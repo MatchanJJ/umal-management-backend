@@ -107,5 +107,11 @@ export async function ensureMember(db: Db, email: string, role: MemberRow['role'
     .insert(m)
     .values({ userId: u.id, email, role, status: 'active', createdAt: now, updatedAt: now })
     .onConflictDoNothing();
+  // Join the teams chosen at approval (members only; unknown or inactive teams are skipped). Idempotent.
+  await db.run(sql`INSERT OR IGNORE INTO team_members (team_id, member_id)
+    SELECT t.id, mm.id FROM access_requests r, json_each(r.team_ids_json) j
+    JOIN teams t ON t.id = j.value AND t.active = 1
+    JOIN members mm ON mm.email = r.email AND mm.role = 'member'
+    WHERE r.email = ${email}`);
   return db.select().from(m).where(eq(m.email, email)).get();
 }

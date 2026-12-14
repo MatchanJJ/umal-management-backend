@@ -156,10 +156,12 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | `POST/PATCH /api/catalog/colleges[/:id]`, `.../courses[/:id]` | adviser | Catalog CRUD (soft deactivate) |
 | `GET /api/terms` · `POST /api/terms` · `PATCH /api/terms/:id` · `POST /api/terms/:id/activate` | adviser (GET: any) | Terms |
 | `GET /api/access-requests?status` | adviser | Queue |
-| `POST /api/access-requests/bulk` | adviser | Pre-approve `{ emails[], role }` |
-| `POST /api/access-requests/:id/approve` `{ role }` · `/reject` `{ note? }` | adviser | Decide |
-| `GET /api/members?search&college&role&status` · `GET /api/members/:id` | adviser | Directory, detail with term stats. `status=due` lists inactive members deactivated over 365 days ago and not yet erased (retention, runbook §9). |
+| `POST /api/access-requests/bulk` | adviser | Pre-approve `{ emails[], role, teamIds? }`. Members join `teamIds` when their member row is created |
+| `POST /api/access-requests/:id/approve` `{ role, teamIds? }` · `/reject` `{ note? }` | adviser | Decide. Members join `teamIds` (active teams only) |
+| `GET /api/members?search&college&role&status&team` · `GET /api/members/:id` | adviser | Directory (with team names; `team=<id>` or `team=none`), detail with term stats and teams. `status=due` lists inactive members deactivated over 365 days ago and not yet erased (retention, runbook §9). |
 | `PATCH /api/members/:id` `{ role?, status? }` | adviser | Role/status changes (audited, lock-out guards §5) |
+| `PUT /api/members/:id/teams` `{ teamIds }` | adviser | Replace a member's teams (audited `member.teams_change` with team names) |
+| `GET /api/teams?all` · `POST /api/teams` `{ name }` · `PATCH /api/teams/:id` `{ name?, active? }` | GET any (`all=1` adviser), write adviser | Teams (Ambassadors, Production, …). Names are unique, case-insensitive |
 | `POST /api/members/:id/erase` `{ confirmEmail }` | adviser | Erase a member's personal data on request (RA 10173). Deactivates them, then scrubs their data in one batch; service records stay without a name. Not for advisers or yourself. |
 | `GET /api/events?status&from&to` · `POST /api/events` · `GET/PATCH /api/events/:id` · `POST /api/events/:id/cancel` | GET any, write adviser | Events with their shifts. `POST`/`PATCH` bodies carry `shifts: ShiftInput[]` (create/update/remove by id; see Schema §9 rules 2–3). Members only get published/completed. |
 | `POST /api/events/:id/shifts/daily` `{ fromDate, toDate, startTime, endTime, requiredVolunteers }` | adviser | Helper: replaces the default shift with one shift per day, labelled `Day 1…n` (e.g. a summit 08:00–17:00 × 3 days) |

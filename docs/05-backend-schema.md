@@ -33,6 +33,8 @@ erDiagram
   colleges ||--o{ courses : offers
   colleges ||--o{ members : "belongs"
   courses ||--o{ members : "enrolled"
+  teams ||--o{ team_members : has
+  members ||--o{ team_members : "belongs to"
   terms ||--o{ class_schedules : for
   members ||--o{ class_schedules : submits
   class_schedules ||--o{ class_entries : contains
@@ -103,6 +105,7 @@ CREATE TABLE access_requests (
   decided_by    INTEGER REFERENCES members(id),
   decided_at    TEXT,
   note          TEXT,
+  team_ids_json TEXT,                -- teams to join when the member row is created on approval (members only)
   created_at    TEXT NOT NULL
 );
 CREATE INDEX access_requests_status ON access_requests(status, created_at);
@@ -131,6 +134,21 @@ CREATE TABLE members (
 );
 CREATE INDEX members_role_status ON members(role, status);
 CREATE INDEX members_college ON members(college_id);
+
+-- ── Teams ─────────────────────────────────────────────────────────────────
+-- Staff manage the list in Settings → Teams. Seeded: Ambassadors, Production. A member can be in several teams.
+CREATE TABLE teams (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  active      INTEGER NOT NULL DEFAULT 1,        -- inactive: hidden from pickers; memberships kept
+  created_at  TEXT NOT NULL
+);
+CREATE TABLE team_members (
+  team_id     INTEGER NOT NULL REFERENCES teams(id),
+  member_id   INTEGER NOT NULL REFERENCES members(id),
+  PRIMARY KEY (team_id, member_id)
+);
+CREATE INDEX team_members_member ON team_members(member_id);
 
 -- ── Schedules & availability ──────────────────────────────────────────────
 CREATE TABLE class_schedules (

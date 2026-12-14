@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { useBulkApprove } from '@/lib/api';
+import { useBulkApprove, useTeams } from '@/lib/api';
+import { defaultTeam, teamIdsOf, TeamSelect } from './TeamSelect';
 import { normalizeEmails, splitEmailInput } from '../../../shared/emails';
 import type { BulkAccessResult } from '../../../shared/api';
 import type { Role } from '../../../shared/enums';
@@ -16,6 +17,8 @@ import type { Role } from '../../../shared/enums';
 export function BulkPreapprove() {
   const [text, setText] = useState('');
   const [role, setRole] = useState<Role>('member');
+  const teams = useTeams();
+  const [team, setTeam] = useState<string>();
   const [result, setResult] = useState<BulkAccessResult | null>(null);
   const bulk = useBulkApprove();
   const fileId = useId();
@@ -75,6 +78,12 @@ export function BulkPreapprove() {
             </SelectContent>
           </Select>
         </div>
+        {role === 'member' && teams.data && (
+          <div className="space-y-2">
+            <Label htmlFor="bulk-team">Team</Label>
+            <TeamSelect id="bulk-team" className="w-full" teams={teams.data} value={team ?? defaultTeam(teams.data)} onChange={setTeam} />
+          </div>
+        )}
         <dl className="space-y-1 text-sm">
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Valid emails</dt>
@@ -96,7 +105,7 @@ export function BulkPreapprove() {
           disabled={!preview.valid.length || tooMany || bulk.isPending}
           onClick={() =>
             bulk.mutate(
-              { emails: raw, role },
+              { emails: raw, role, teamIds: role === 'member' ? teamIdsOf(team ?? defaultTeam(teams.data)) : [] },
               {
                 onSuccess: (r) => {
                   setResult(r);

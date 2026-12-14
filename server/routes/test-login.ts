@@ -20,6 +20,7 @@ const TestLoginInput = z
     firstName: z.string().max(60).optional(),
     onboarded: z.boolean().default(true),
     access: z.enum(['approved', 'pending']).default('approved'),
+    teams: z.array(z.string().max(60)).max(10).optional(), // team names; default Ambassadors for members
   })
   .strict();
 
@@ -27,16 +28,18 @@ export const testLogin = new Hono<AppEnv>().post('/login', async (c, next) => {
   if (c.env.ENV !== 'local' && c.env.ENV !== 'test') return apiError(c, 404, 'NOT_FOUND', 'Not found');
   await next();
 }, validate('json', TestLoginInput), async (c) => {
-  const { email, role, firstName, onboarded, access } = c.req.valid('json');
+  const { email, role, firstName, onboarded, access, teams } = c.req.valid('json');
+  const teamNames = JSON.stringify(teams ?? (role === 'member' ? ['Ambassadors'] : []));
   const D = c.env.DB;
   const now = new Date().toISOString();
 
   // Pre-approve, then create the user through the real sign-in hooks (user.create.after → member row).
   if (access === 'approved') await D.prepare(
-    `INSERT INTO access_requests (email, status, role, source, created_at) VALUES (?1, 'approved', ?2, 'bulk', ?3)
-     ON CONFLICT (email) DO UPDATE SET status = 'approved', role = excluded.role`,
+    `INSERT INTO access_requests (email, status, role, source, created_at, team_ids_json)
+     VALUES (?1, 'approved', ?2, 'bulk', ?3, (SELECT json_group_array(id) FROM teams WHERE name IN (SELECT value FROM json_each(?4))))
+     ON CONFLICT (email) DO UPDATE SET status = 'approved', role = excluded.role, team_ids_json = excluded.team_ids_json`,
   )
-    .bind(email, role, now)
+    .bind(email, role, now, teamNames)
     .run();
   const test = (await betterAuth({ ...authOptions(c.env), plugins: [testUtils()] }).$context).test;
   const existing = await D.prepare(`SELECT id FROM user WHERE lower(email) = lower(?1)`).bind(email).first<{ id: string }>();
