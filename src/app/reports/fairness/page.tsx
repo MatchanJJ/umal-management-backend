@@ -206,7 +206,7 @@ function Report() {
 /** FR-29 / App Flow §9: term fairness report. */
 export default function FairnessPage() {
   return (
-    <AppGate require="adviser">
+    <AppGate require="staff">
       {(me) => (
         <AdviserShell me={me!} title="Fairness report">
           <Report />

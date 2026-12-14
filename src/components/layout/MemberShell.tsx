@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import type { MeResponse } from '../../../shared/api';
+import { isStaff } from '../../../shared/enums';
 import { AdviserShell, UserMenu } from './AdviserShell';
 
 const NAV = [
@@ -86,7 +87,7 @@ export function MemberShell({ me, title, children }: { me: MeResponse; title: st
 
 /** Pages both roles can open (profile, schedule) wear the shell of the viewer's role. */
 export function AppShell({ me, title, children }: { me: MeResponse; title: string; children: ReactNode }) {
-  return me.member?.role === 'adviser' ? (
+  return me.member && isStaff(me.member.role) ? (
     <AdviserShell me={me} title={title}>
       {children}
     </AdviserShell>

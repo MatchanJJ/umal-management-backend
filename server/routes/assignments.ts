@@ -4,7 +4,7 @@ import { CancelAssignmentInput } from '../../shared/assignments';
 import { getDb } from '../db/client';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireAdviser } from '../middleware/auth';
+import { requireStaff } from '../middleware/auth';
 import { cancelAssignment } from '../services/assignment-writer';
 import { auditStmt } from '../services/audit';
 import { validate } from '../validate';
@@ -14,7 +14,7 @@ const IdParam = z.object({ id: z.coerce.number().int().positive() });
 // Mounted at /api/assignments. Creation lives on POST /api/events/:id/assignments.
 export const assignments = new Hono<AppEnv>().post(
   '/:id/cancel',
-  ...requireAdviser,
+  ...requireStaff,
   validate('param', IdParam),
   validate('json', CancelAssignmentInput),
   async (c) => {
@@ -24,7 +24,7 @@ export const assignments = new Hono<AppEnv>().post(
   },
 )
   // Keep the member on the shift: clears their "can't make it" request. Confirming one is a normal cancel above.
-  .post('/:id/cancel-request/reject', ...requireAdviser, validate('param', IdParam), async (c) => {
+  .post('/:id/cancel-request/reject', ...requireStaff, validate('param', IdParam), async (c) => {
     const D = c.env.DB;
     const id = c.req.valid('param').id;
     const a = await D.prepare(`SELECT event_id AS eventId, cancel_request_reason AS reason FROM assignments WHERE id = ?1 AND status = 'assigned' AND cancel_request_at IS NOT NULL`)

@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 // App Flow §10.
 export default function SettingsPage() {
   return (
-    <AppGate require="adviser">
+    <AppGate require="staff">
       {(me) => (
         <AdviserShell me={me!} title="Settings">
           <Tabs defaultValue="general" className="gap-4">

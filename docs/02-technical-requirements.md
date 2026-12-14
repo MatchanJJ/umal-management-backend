@@ -122,9 +122,9 @@ umal-management/
   - `requireRole(...)` → 403 `FORBIDDEN`
 - **Permission matrix:**
 
-Two roles only: `member` and `adviser` (UMAL has no officers).
+Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **staff** with identical powers; `admin` is only a different label (the maintainer uses it). The server checks `isStaff(role)` (`shared/enums.ts`), never a single role name.
 
-| Capability | member | adviser |
+| Capability | member | staff (adviser, admin) |
 |---|:-:|:-:|
 | Own profile, schedule, unavailability, own assignments | ✅ | ✅ |
 | View published/completed events | ✅ | ✅ |
@@ -133,7 +133,7 @@ Two roles only: `member` and `adviser` (UMAL has no officers).
 | Settings, terms, catalog | | ✅ |
 | Fairness report, audit log | | ✅ |
 
-**Lock-out guards:** an adviser can't change their own role or status, and the last active adviser can't be demoted or deactivated (409 `LAST_ADVISER`).
+**Lock-out guards:** staff can't change their own status or make themselves a member. They may switch their own label between adviser and admin, since that changes no powers. The last active staff member (adviser or admin) can't be demoted or deactivated (409 `LAST_ADVISER`).
 
 ## 6. API
 

@@ -2,6 +2,7 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { eq } from 'drizzle-orm';
 import type { MemberDTO, MemberPatch } from '../../shared/api';
+import { isStaff } from '../../shared/enums';
 import { manilaNow } from '../../shared/time';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -47,7 +48,9 @@ async function cancelFuture(D: D1Database, actorId: number, memberId: number, no
 }
 
 export async function updateMember(db: Db, actorId: number, targetId: number, patch: MemberPatch): Promise<MemberUpdateResult> {
-  if (actorId === targetId) return fail(403, 'FORBIDDEN', "You can't change your own role or status");
+  // Staff may relabel themselves (adviser <-> admin): same powers, so no lock-out risk. Nothing else on yourself.
+  const selfSwitch = patch.status === undefined && patch.role !== undefined && isStaff(patch.role);
+  if (actorId === targetId && !selfSwitch) return fail(403, 'FORBIDDEN', "You can't change your own role or status");
   const D = db.$client;
   const read = () => db.select().from(schema.members).where(eq(schema.members.id, targetId)).get();
   const cur = await read();
@@ -59,11 +62,11 @@ export async function updateMember(db: Db, actorId: number, targetId: number, pa
   if (role === cur.role && status === cur.status) return { ok: true, member: toMemberDTO(cur) };
 
   const now = new Date().toISOString();
-  const losesAdviser = cur.role === 'adviser' && cur.status === 'active' && (role !== 'adviser' || status !== 'active');
-  // The guard lives in the UPDATE itself, so two advisers demoting each other at once can't both succeed.
+  const losesAdviser = isStaff(cur.role) && cur.status === 'active' && (!isStaff(role) || status !== 'active');
+  // The guard lives in the UPDATE itself, so two staff demoting each other at once can't both succeed.
   const update = D.prepare(
     `UPDATE members SET role = ?2, status = ?3, updated_at = ?4 WHERE id = ?1 AND role = ?5 AND status = ?6
-     ${losesAdviser ? `AND EXISTS (SELECT 1 FROM members o WHERE o.role = 'adviser' AND o.status = 'active' AND o.id <> ?1)` : ''}`,
+     ${losesAdviser ? `AND EXISTS (SELECT 1 FROM members o WHERE o.role IN ('adviser', 'admin') AND o.status = 'active' AND o.id <> ?1)` : ''}`,
   ).bind(targetId, role, status, now, cur.role, cur.status);
   // Audit rows only land if the UPDATE above did (same batch, same timestamp).
   const audit = (action: 'member.role_change' | 'member.status_change', from: string, to: string) =>
@@ -85,7 +88,7 @@ export async function updateMember(db: Db, actorId: number, targetId: number, pa
   }
   if (!res.meta.changes) {
     return losesAdviser
-      ? fail(409, 'LAST_ADVISER', 'UMAL needs at least one active adviser. Promote someone else first.')
+      ? fail(409, 'LAST_ADVISER', 'UMAL needs at least one active adviser or admin. Promote someone else first.')
       : fail(409, 'CONFLICT', 'This member changed meanwhile. Reload and try again.');
   }
   return { ok: true, member: toMemberDTO((await read())!) };
@@ -107,7 +110,7 @@ export async function eraseMember(db: Db, actorId: number, targetId: number, con
   const cur = await read();
   if (!cur) return fail(404, 'NOT_FOUND', 'Member not found');
   if (cur.erasedAt) return fail(409, 'CONFLICT', 'Already erased');
-  if (cur.role !== 'member') return fail(409, 'CONFLICT', "Make them a member first. Advisers can't be erased.");
+  if (cur.role !== 'member') return fail(409, 'CONFLICT', "Make them a member first. Advisers and admins can't be erased.");
   if (confirmEmail.toLowerCase() !== cur.email.toLowerCase()) return fail(409, 'CONFLICT', "The email you typed doesn't match this member");
 
   if (cur.status === 'active') {

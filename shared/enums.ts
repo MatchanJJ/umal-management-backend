@@ -1,8 +1,12 @@
 // Enumerations mirrored from Backend Schema §5 (and TRD §7.2 for priorities).
 // The DB CHECK constraints in server/db/schema.ts are built from these arrays.
 
-export const ROLES = ['member', 'adviser'] as const;
+// `adviser` and `admin` are both staff with identical powers; `admin` is only a different label.
+export const ROLES = ['member', 'adviser', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
+export const STAFF_ROLES = ['adviser', 'admin'] as const satisfies readonly Role[];
+export const isStaff = (role: Role) => role !== 'member';
+export const ROLE_LABEL: Record<Role, string> = { member: 'Member', adviser: 'Adviser', admin: 'Admin' };
 
 export const MEMBER_STATUS = ['active', 'inactive'] as const;
 export type MemberStatus = (typeof MEMBER_STATUS)[number];

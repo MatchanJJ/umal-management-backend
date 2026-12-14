@@ -4,15 +4,15 @@ import { SettingsPatch } from '../../shared/settings';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { AppEnv } from '../env';
-import { requireAdviser } from '../middleware/auth';
+import { requireStaff } from '../middleware/auth';
 import { auditInsert } from '../services/audit';
 import { getSettings } from '../services/settings';
 import { validate } from '../validate';
 
 export const settings = new Hono<AppEnv>()
-  .get('/', ...requireAdviser, async (c) => c.json(await getSettings(getDb(c.env))))
+  .get('/', ...requireStaff, async (c) => c.json(await getSettings(getDb(c.env))))
 
-  .put('/', ...requireAdviser, validate('json', SettingsPatch), async (c) => {
+  .put('/', ...requireStaff, validate('json', SettingsPatch), async (c) => {
     const patch = c.req.valid('json');
     const actor = c.get('member')!;
     const db = getDb(c.env);

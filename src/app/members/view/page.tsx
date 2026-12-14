@@ -17,19 +17,26 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useEraseMember, useMember, useUpdateMember } from '@/lib/api';
 import { hoursLabel, shiftWhen } from '@/lib/format';
 import type { MemberDetail, MemberPatch } from '../../../../shared/api';
+import { isStaff, ROLE_LABEL } from '../../../../shared/enums';
 import { manilaNow } from '../../../../shared/time';
 
 type Action = { patch: MemberPatch; title: string; body: string; confirm: string; destructive?: boolean };
 
-function actionsFor(d: MemberDetail, name: string): Action[] {
+function actionsFor(d: MemberDetail, name: string, self: boolean): Action[] {
   const m = d.member;
+  if (self) {
+    // Adviser and admin have the same powers, so staff may relabel themselves; nothing else.
+    if (!isStaff(m.role)) return [];
+    const to = m.role === 'admin' ? 'adviser' : 'admin';
+    return [{ patch: { role: to }, title: `Switch to ${ROLE_LABEL[to]}?`, body: 'Your access stays the same. Only the label on your account changes.', confirm: `Switch to ${ROLE_LABEL[to]}` }];
+  }
   // Same rule as the server: not-yet-started shifts still marked assigned (history is capped at 100, newest first).
   const now = manilaNow();
   const upcoming = d.assignments.filter((a) => a.status === 'assigned' && a.startAt > now).length;
   return [
     m.role === 'member'
       ? { patch: { role: 'adviser' }, title: `Make ${name} an adviser?`, body: 'Advisers can manage members, events, assignments, settings and the audit log.', confirm: 'Make adviser' }
-      : { patch: { role: 'member' }, title: `Make ${name} a member?`, body: 'They lose adviser access immediately.', confirm: 'Make member', destructive: true },
+      : { patch: { role: 'member' }, title: `Make ${name} a member?`, body: `They lose ${ROLE_LABEL[m.role].toLowerCase()} access immediately.`, confirm: 'Make member', destructive: true },
     m.status === 'active'
       ? {
           patch: { status: 'inactive' },
@@ -88,16 +95,16 @@ function Profile({ selfId }: { selfId: number }) {
         <div className="min-w-0 flex-1">
           <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
             {name}
-            {m.role === 'adviser' && <Badge>Adviser</Badge>}
+            {isStaff(m.role) && <Badge>{ROLE_LABEL[m.role]}</Badge>}
             {m.erasedAt ? <Badge variant="outline">Erased</Badge> : m.status === 'inactive' && <Badge variant="outline">Inactive</Badge>}
           </h2>
           <p className="text-sm break-all text-muted-foreground">
             {m.erasedAt ? `Personal data erased on request, ${m.erasedAt.slice(0, 10)}. Service records are kept without a name.` : m.email}
           </p>
         </div>
-        {m.id !== selfId && !m.erasedAt && (
+        {!m.erasedAt && (
           <div className="flex flex-wrap gap-2">
-            {actionsFor(data, name).map((a) => (
+            {actionsFor(data, name, m.id === selfId).map((a) => (
               <Button key={a.confirm} variant={a.destructive ? 'outline' : 'default'} size="sm" onClick={() => setPending(a)}>
                 {a.confirm}
               </Button>
@@ -281,7 +288,7 @@ function Profile({ selfId }: { selfId: number }) {
 /** App Flow §2: profile, term stats, history, role/status actions. */
 export default function MemberViewPage() {
   return (
-    <AppGate require="adviser">
+    <AppGate require="staff">
       {(me) => (
         <AdviserShell me={me!} title="Member">
           <Suspense fallback={<Skeleton className="h-96" />}>

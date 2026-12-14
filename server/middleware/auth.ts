@@ -3,7 +3,7 @@
 // ONBOARDING_REQUIRED, requireRole(...) → 403 FORBIDDEN. Client-side hiding is UX only; these are the gate.
 import { eq } from 'drizzle-orm';
 import { createMiddleware } from 'hono/factory';
-import type { Role } from '../../shared/enums';
+import { STAFF_ROLES, type Role } from '../../shared/enums';
 import { createAuth } from '../auth';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
@@ -56,7 +56,7 @@ export const requireOnboarded = createMiddleware<AppEnv>(async (c, next) => {
   await next();
 });
 
-export function requireRole(...roles: Role[]) {
+export function requireRole(...roles: readonly Role[]) {
   return createMiddleware<AppEnv>(async (c, next) => {
     const member = c.get('member');
     if (!member || !roles.includes(member.role)) {
@@ -69,5 +69,5 @@ export function requireRole(...roles: Role[]) {
 /** Signed in, approved, active and onboarded: the default for every app route. */
 export const requireMember = [requireSession, requireApproved, requireOnboarded] as const;
 
-/** requireMember + adviser role. */
-export const requireAdviser = [...requireMember, requireRole('adviser')] as const;
+/** requireMember + staff (adviser or admin; same powers). */
+export const requireStaff = [...requireMember, requireRole(...STAFF_ROLES)] as const;

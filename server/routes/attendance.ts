@@ -5,7 +5,7 @@ import { MarkAttendanceInput } from '../../shared/assignments';
 import { manilaNow } from '../../shared/time';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireAdviser } from '../middleware/auth';
+import { requireStaff } from '../middleware/auth';
 import { auditStmt } from '../services/audit';
 import { guardedBatch } from '../services/write-guard';
 import { validate } from '../validate';
@@ -14,7 +14,7 @@ const IdParam = z.object({ id: z.coerce.number().int().positive() });
 
 export const attendance = new Hono<AppEnv>().put(
   '/:id/attendance',
-  ...requireAdviser,
+  ...requireStaff,
   validate('param', IdParam),
   validate('json', MarkAttendanceInput),
   async (c) => {

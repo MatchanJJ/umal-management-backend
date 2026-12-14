@@ -6,7 +6,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireAdviser } from '../middleware/auth';
+import { requireStaff } from '../middleware/auth';
 import { eraseMember, updateMember } from '../services/members';
 import { validate } from '../validate';
 import { toMemberDTO } from './me';
@@ -19,7 +19,7 @@ const like = (s: string) => `%${s.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 
 // Members directory and detail (App Flow §2), role/status changes (TRD §5 lock-out guards).
 export const members = new Hono<AppEnv>()
-  .use(...requireAdviser)
+  .use(...requireStaff)
   .get('/', validate('query', MemberListQuery), async (c) => {
     const D = c.env.DB;
     const q = c.req.valid('query');

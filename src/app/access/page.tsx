@@ -14,7 +14,7 @@ function PendingLabel() {
 
 export default function AccessPage() {
   return (
-    <AppGate require="adviser">
+    <AppGate require="staff">
       {(me) => (
         <AdviserShell me={me!} title="Access">
           <Tabs defaultValue="pending" className="gap-4">
