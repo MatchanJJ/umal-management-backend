@@ -11,7 +11,7 @@ Org management system with AssignAI (agentic volunteer assignment) for the Unive
 ## Hard rules
 - Next.js static export only (`output: 'export'`). No `app/api`, server actions, `middleware.ts` or `[id]` route segments. Use `?id=` query params.
 - API is Hono on Cloudflare Pages Functions (`functions/api/[[route]].ts`), D1 via Drizzle, Better Auth with Google.
-- Access levels: `member`, `adviser`, `admin`. Adviser and admin are both staff with identical powers (admin is only a label). Only members are assignable.
+- Access levels: `member`, `adviser`, `admin`. Adviser and admin are both staff. Admin is reserved for the maintainer: only an admin can grant it or change an admin account, and advisers can't (`adminGuard`). Only members are assignable.
 - Every route validates input with Zod from `shared/` and checks roles server-side.
 - Events have ≥ 1 shift; volunteers are assigned to shifts. Shifts are local `YYYY-MM-DDTHH:MM` intervals (may cross midnight, ≤ 24 h; event span ≤ 14 days). No timezone conversion; everything is Asia/Manila.
 - Workload = hours served (sum of shift durations), not assignment count.

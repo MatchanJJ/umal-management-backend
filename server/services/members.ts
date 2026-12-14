@@ -2,7 +2,7 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { eq } from 'drizzle-orm';
 import type { MemberDTO, MemberPatch } from '../../shared/api';
-import { isStaff } from '../../shared/enums';
+import { isStaff, type Role } from '../../shared/enums';
 import { manilaNow } from '../../shared/time';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -47,14 +47,27 @@ async function cancelFuture(D: D1Database, actorId: number, memberId: number, no
   ]);
 }
 
+/**
+ * Admin is reserved for the maintainer: only an admin may grant it, and only an admin may change an admin's account
+ * (role, status, erasure, access request). Returns the refusal message, or null when allowed.
+ */
+export function adminGuard(actorRole: Role, targetRole: Role | null | undefined, newRole?: Role): string | null {
+  if (actorRole === 'admin') return null;
+  if (targetRole === 'admin') return 'Only an admin can change an admin account.';
+  if (newRole === 'admin') return 'Only an admin can grant the admin role.';
+  return null;
+}
+
+const roleOf = async (db: Db, id: number) => (await db.select({ role: schema.members.role }).from(schema.members).where(eq(schema.members.id, id)).get())?.role ?? 'member';
+
 export async function updateMember(db: Db, actorId: number, targetId: number, patch: MemberPatch): Promise<MemberUpdateResult> {
-  // Staff may relabel themselves (adviser <-> admin): same powers, so no lock-out risk. Nothing else on yourself.
-  const selfSwitch = patch.status === undefined && patch.role !== undefined && isStaff(patch.role);
-  if (actorId === targetId && !selfSwitch) return fail(403, 'FORBIDDEN', "You can't change your own role or status");
+  if (actorId === targetId) return fail(403, 'FORBIDDEN', "You can't change your own role or status");
   const D = db.$client;
   const read = () => db.select().from(schema.members).where(eq(schema.members.id, targetId)).get();
-  const cur = await read();
+  const [cur, actorRole] = await Promise.all([read(), roleOf(db, actorId)]);
   if (!cur) return fail(404, 'NOT_FOUND', 'Member not found');
+  const refused = adminGuard(actorRole, cur.role, patch.role);
+  if (refused) return fail(403, 'FORBIDDEN', refused);
   if (cur.erasedAt) return fail(409, 'CONFLICT', "This member's data was erased. The record can't be changed.");
 
   const role = patch.role ?? cur.role;
@@ -107,8 +120,10 @@ const ERASED_REASON = "Can't make it (reason erased)";
 export async function eraseMember(db: Db, actorId: number, targetId: number, confirmEmail: string): Promise<MemberUpdateResult> {
   if (actorId === targetId) return fail(403, 'FORBIDDEN', "You can't erase your own data here");
   const read = () => db.select().from(schema.members).where(eq(schema.members.id, targetId)).get();
-  const cur = await read();
+  const [cur, actorRole] = await Promise.all([read(), roleOf(db, actorId)]);
   if (!cur) return fail(404, 'NOT_FOUND', 'Member not found');
+  const refused = adminGuard(actorRole, cur.role);
+  if (refused) return fail(403, 'FORBIDDEN', refused);
   if (cur.erasedAt) return fail(409, 'CONFLICT', 'Already erased');
   if (cur.role !== 'member') return fail(409, 'CONFLICT', "Make them a member first. Advisers and admins can't be erased.");
   if (confirmEmail.toLowerCase() !== cur.email.toLowerCase()) return fail(409, 'CONFLICT', "The email you typed doesn't match this member");

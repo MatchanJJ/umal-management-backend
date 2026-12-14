@@ -49,7 +49,7 @@ Monthly cost: ₱0 (free tiers). If something starts asking for payment, read §
 |---|---|
 | `BETTER_AUTH_SECRET` | Signs sign-in sessions. Changing it signs everyone out. |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
-| `BOOTSTRAP_ADVISER_EMAIL` | This email always gets in as staff, even if every other adviser is locked out. Keep it pointed at a current adviser. To be labelled Admin instead (same powers), open **Members**, then your own profile, and choose **Switch to Admin**. |
+| `BOOTSTRAP_ADVISER_EMAIL` | This email always gets in as staff, even if every other adviser is locked out. Keep it pointed at a current adviser. It never grants admin: only an existing admin can make someone an admin (**Members**, then their profile, then **Make admin**). |
 | `GEMINI_API_KEY` | AssignAI primary |
 | `GROQ_API_KEY` | AssignAI fallback |
 
@@ -179,7 +179,9 @@ Do the steps in this order, so nothing breaks midway. The new owner is called "t
 5. **Groq:** the adviser creates their own account and key, and rotates it (§4). Groq accounts can't be transferred.
 6. **Domain and Resend** (once they exist): transfer the domain at the registrar to the adviser's account. In Resend, invite the adviser to the team as admin, or have them create a new API key and rotate it.
 7. **App access:** set `BOOTSTRAP_ADVISER_EMAIL` to the adviser's UM email (Production and Preview), redeploy, and confirm they can sign in as an adviser.
-8. **Test the whole thing** as the adviser: sign in, open an event, run one AssignAI turn, start `d1-backup` by hand and decrypt the result.
+8. **Admin role:** only an admin can change an admin account, and nobody can change their own role, so Mark can't demote himself. While Mark is still an admin, he opens **Members**, then the adviser's profile, and chooses **Make admin**.
+9. **Test the whole thing** as the adviser: sign in, open an event, run one AssignAI turn, start `d1-backup` by hand and decrypt the result.
+10. **Last step:** the adviser, now an admin, opens Mark's profile and chooses **Make adviser** or **Deactivate**. If step 8 was skipped, Mark's admin account can only be changed in the D1 console with `UPDATE members SET role = 'adviser' WHERE email = '<Mark's email>';`. That needs Cloudflare access (step 3).
 
 ## 9. Erasing a member's data on request
 

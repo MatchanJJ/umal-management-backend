@@ -122,18 +122,19 @@ umal-management/
   - `requireRole(...)` → 403 `FORBIDDEN`
 - **Permission matrix:**
 
-Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **staff** with identical powers; `admin` is only a different label (the maintainer uses it). The server checks `isStaff(role)` (`shared/enums.ts`), never a single role name.
+Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **staff**: staff routes check `isStaff(role)` (`shared/enums.ts`), never a single role name. **Admin is reserved for the maintainer:** only an admin can grant admin, and only an admin can change an admin account. That covers its role, status, erasure, and approving or rejecting its access request. These checks go through `adminGuard` (`server/services/members.ts`).
 
-| Capability | member | staff (adviser, admin) |
-|---|:-:|:-:|
-| Own profile, schedule, unavailability, own assignments | ✅ | ✅ |
-| View published/completed events | ✅ | ✅ |
-| Events CRUD, manual assignment, AssignAI, attendance | | ✅ |
-| Access requests, members list/detail, role/status changes | | ✅ |
-| Settings, terms, catalog | | ✅ |
-| Fairness report, audit log | | ✅ |
+| Capability | member | adviser | admin |
+|---|:-:|:-:|:-:|
+| Own profile, schedule, unavailability, own assignments | ✅ | ✅ | ✅ |
+| View published/completed events | ✅ | ✅ | ✅ |
+| Events CRUD, manual assignment, AssignAI, attendance | | ✅ | ✅ |
+| Access requests, members list/detail, role/status changes of members and advisers | | ✅ | ✅ |
+| Settings, terms, catalog | | ✅ | ✅ |
+| Fairness report, audit log | | ✅ | ✅ |
+| Grant admin; change an admin account (role, status, erase, access request) | | | ✅ |
 
-**Lock-out guards:** staff can't change their own status or make themselves a member. They may switch their own label between adviser and admin, since that changes no powers. The last active staff member (adviser or admin) can't be demoted or deactivated (409 `LAST_ADVISER`).
+**Lock-out guards:** nobody can change their own role or status (403). An adviser can't grant admin or touch an admin account (403). The last active staff member (adviser or admin) can't be demoted or deactivated (409 `LAST_ADVISER`).
 
 ## 6. API
 
