@@ -27,6 +27,7 @@ export type AssignmentSource = (typeof ASSIGNMENT_SOURCE)[number];
 
 export const REASONS = [
   'ALREADY_ON_SHIFT',
+  'NOT_ON_TEAM',
   'DOUBLE_BOOKED',
   'UNAVAILABLE',
   'SCHEDULE_MISSING',

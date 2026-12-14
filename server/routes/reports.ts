@@ -23,11 +23,13 @@ export const reports = new Hono<AppEnv>()
     return c.json({ ...page, violations: await nameViolations(c.env.DB, page.violations) });
   })
   .get('/fairness', ...requireStaff, validate('query', FairnessQuery), async (c) => {
-    const r = await fairnessReport(c.env.DB, c.req.valid('query').termId);
+    const { termId, teamId } = c.req.valid('query');
+    const r = await fairnessReport(c.env.DB, termId, teamId);
     return r ? c.json(r) : apiError(c, 404, 'NOT_FOUND', 'Term not found');
   })
   .get('/fairness.csv', ...requireStaff, validate('query', FairnessQuery), async (c) => {
-    const r = await fairnessReport(c.env.DB, c.req.valid('query').termId);
+    const { termId, teamId } = c.req.valid('query');
+    const r = await fairnessReport(c.env.DB, termId, teamId);
     if (!r) return apiError(c, 404, 'NOT_FOUND', 'Term not found');
     const file = `fairness-${r.term.name.replace(/[^\w-]+/g, '-')}.csv`;
     return c.body(fairnessCsv(r), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${file}"` });

@@ -72,7 +72,10 @@ function MemberRoster({ event }: { event: EventDTO }) {
           <div key={s.id} className="rounded-lg border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-semibold">
-                {s.label} <span className="font-normal text-muted-foreground tabular-nums">· {shiftWhen(s.startAt, s.endAt)}</span>
+                {s.label}{' '}
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  {s.teamName && `· ${s.teamName} `}· {shiftWhen(s.startAt, s.endAt)}
+                </span>
               </p>
               <StaffingBar filled={s.activeCount} required={s.requiredVolunteers} className="w-40" />
             </div>

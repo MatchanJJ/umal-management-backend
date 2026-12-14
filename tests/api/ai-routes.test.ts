@@ -58,8 +58,8 @@ async function event(): Promise<Ev> {
   const res = await call('POST', '/events', {
     title: 'Expo',
     shifts: [
-      { label: 'Day 1', startAt: '2027-03-04T08:00', endAt: '2027-03-04T12:00', requiredVolunteers: 3 },
-      { label: 'Day 2', startAt: '2027-03-05T08:00', endAt: '2027-03-05T12:00', requiredVolunteers: 3 },
+      { label: 'Day 1', startAt: '2027-03-04T08:00', endAt: '2027-03-04T12:00', requiredVolunteers: 3, teamId: 1 },
+      { label: 'Day 2', startAt: '2027-03-05T08:00', endAt: '2027-03-05T12:00', requiredVolunteers: 3, teamId: 1 },
     ],
   });
   expect(res.status).toBe(201);

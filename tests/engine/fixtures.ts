@@ -1,6 +1,6 @@
 import type { CandidateFacts, ShiftCtx } from '../../server/engine/types';
 
-/** A fully eligible member (schedule submitted, no classes, blocks or bookings). */
+/** A fully eligible member (team 1, schedule submitted, no classes, blocks or bookings). */
 export function facts(overrides: Partial<CandidateFacts> = {}): CandidateFacts {
   return {
     memberId: 1,
@@ -9,6 +9,7 @@ export function facts(overrides: Partial<CandidateFacts> = {}): CandidateFacts {
     yearLevel: 3,
     isNew: false,
     heightCm: 165,
+    teamIds: [1],
     scheduleSubmitted: true,
     classesByWeekday: {},
     weeklyUnavailable: {},
@@ -22,7 +23,7 @@ export function facts(overrides: Partial<CandidateFacts> = {}): CandidateFacts {
   };
 }
 
-/** Shift 1 of event 1: Thursday 2026-11-12 13:00–17:00, 4 required, term 2026-08-10 – 2026-12-18. */
+/** Shift 1 of event 1 for team 1: Thursday 2026-11-12 13:00–17:00, 4 required, term 2026-08-10 – 2026-12-18. */
 export function shift(overrides: Partial<ShiftCtx> = {}): ShiftCtx {
   return {
     eventId: 1,
@@ -30,6 +31,7 @@ export function shift(overrides: Partial<ShiftCtx> = {}): ShiftCtx {
     startAt: '2026-11-12T13:00',
     endAt: '2026-11-12T17:00',
     requiredVolunteers: 4,
+    teamId: 1,
     activeCount: 0,
     termStart: '2026-08-10',
     termEnd: '2026-12-18',

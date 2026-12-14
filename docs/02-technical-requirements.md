@@ -163,10 +163,10 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | `PUT /api/members/:id/teams` `{ teamIds }` | adviser | Replace a member's teams (audited `member.teams_change` with team names) |
 | `GET /api/teams?all` · `POST /api/teams` `{ name }` · `PATCH /api/teams/:id` `{ name?, active? }` | GET any (`all=1` adviser), write adviser | Teams (Ambassadors, Production, …). Names are unique, case-insensitive |
 | `POST /api/members/:id/erase` `{ confirmEmail }` | adviser | Erase a member's personal data on request (RA 10173). Deactivates them, then scrubs their data in one batch; service records stay without a name. Not for advisers or yourself. |
-| `GET /api/events?status&from&to` · `POST /api/events` · `GET/PATCH /api/events/:id` · `POST /api/events/:id/cancel` | GET any, write adviser | Events with their shifts. `POST`/`PATCH` bodies carry `shifts: ShiftInput[]` (create/update/remove by id; see Schema §9 rules 2–3). Members only get published/completed. |
-| `POST /api/events/:id/shifts/daily` `{ fromDate, toDate, startTime, endTime, requiredVolunteers }` | adviser | Helper: replaces the default shift with one shift per day, labelled `Day 1…n` (e.g. a summit 08:00–17:00 × 3 days) |
+| `GET /api/events?status&from&to` · `POST /api/events` · `GET/PATCH /api/events/:id` · `POST /api/events/:id/cancel` | GET any, write adviser | Events with their shifts (each with `teamId`, `teamName`). `POST`/`PATCH` bodies carry `shifts: ShiftInput[]` (create/update/remove by id; see Schema §9 rules 2–3). Every shift needs a `teamId`; a new or re-teamed shift needs an active team (422). Members only get published/completed. |
+| `POST /api/events/:id/shifts/daily` `{ fromDate, toDate, startTime, endTime, requiredVolunteers, teamId }` | adviser | Helper: replaces the default shift with one shift per day, labelled `Day 1…n` (e.g. a summit 08:00–17:00 × 3 days) |
 | `GET /api/events/:id/roster` | adviser (members: names only for published) | Assignments grouped by shift + statuses + `version` |
-| `GET /api/events/:id/candidates?shiftId&search` | adviser | All active members with `Eligibility` for that shift (manual add) |
+| `GET /api/events/:id/candidates?shiftId&search` | adviser | Active members of the shift's team with `Eligibility` for that shift (manual add). With `search`, other teams' members match too, marked `NOT_ON_TEAM`. |
 | `POST /api/events/:id/assignments` | adviser | Create assignments across one or more shifts (see §8.5) |
 | `POST /api/assignments/:id/cancel` `{ reason }` | adviser | Soft remove |
 | `PUT /api/events/:id/attendance` `{ entries: [{ assignmentId, status }] }` | adviser | Mark attendance (each entry only after its shift's `end_at`) |
@@ -174,7 +174,7 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | `GET /api/ai-sessions/:id` | adviser (owner) | Session with turns |
 | `POST /api/ai-sessions/:id/turns` `{ message, pins: { include: number[], exclude: number[] }, scope: { shiftIds: number[] } }` | adviser (owner) | One chat turn → `TurnResponse` |
 | `PUT /api/ai-sessions/:id/constraints` `{ constraints, pins, scope }` | adviser (owner) | Manual edit of the constraint card or shift scope → re-rank without LLM |
-| `GET /api/reports/fairness?termId` · `GET /api/reports/fairness.csv?termId` | adviser | FR-29 |
+| `GET /api/reports/fairness?termId&teamId` · `GET /api/reports/fairness.csv?termId&teamId` | adviser | FR-29. `teamId` (optional): that team's members, their hours on that team's shifts, and AI picks for its shifts. |
 | `GET /api/audit?actor&action&entityType&from&to` | adviser | FR-30 |
 | `GET /api/settings` · `PUT /api/settings` | adviser | FR-31 |
 
@@ -277,7 +277,7 @@ The term is the one containing the event's **start date**. Class schedules only 
 
 - the event and its active shifts
 - the event's term and settings
-- all `members` with `role='member' AND status='active'`, plus college code
+- all `members` with `role='member' AND status='active'`, plus college code and team ids
 - their class entries for that term on the weekdays the event touches, and schedule submission flags
 - weekly unavailability on those weekdays, plus date blocks on any date the event touches
 - all non-cancelled assignments in the term, joined to shift `start_at`/`end_at` (for hours and recency)
@@ -294,6 +294,7 @@ The term is the one containing the event's **start date**. Class schedules only 
 | Reason | Kind | Rule |
 |---|---|---|
 | `ALREADY_ON_SHIFT` | hard | Non-cancelled assignment on this shift |
+| `NOT_ON_TEAM` | hard | Not a member of the shift's team (`shifts.team_id`). Members of other teams aren't tallied as excluded by `allocate`, and aren't listed by the candidates route unless searched for. |
 | `DOUBLE_BOOKED` | hard | Non-cancelled assignment on another shift (any event, including another shift of this event) whose `[start_at, end_at)` overlaps this shift's |
 | `UNAVAILABLE` | hard | For any day segment of the shift: a weekly block on that weekday, or a date block on that date, overlapping the segment |
 | `SCHEDULE_MISSING` | hard if `assignment.requireSchedule` else soft | No submitted schedule for the event's term |
@@ -397,6 +398,8 @@ Computed on request with SQL plus TypeScript, over the term's assignable members
 - no-show rate = no_show / (attended + no_show)
 - AI share = source='ai' / total assignments
 - override rate = Σ removed+added / Σ recommended over approved sessions
+
+With a team filter, members are that team's, hours and shifts count only that team's shifts, and the override rate counts only picks on its shifts.
 
 ## 10. Security
 

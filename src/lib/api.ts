@@ -210,11 +210,11 @@ export function useHardRuleAudit(termId: number | null) {
   });
 }
 
-export function useFairness(termId: number | null) {
+export function useFairness(termId: number | null, teamId: number | null) {
   return useQuery({
-    queryKey: ['fairness', termId],
+    queryKey: ['fairness', termId, teamId],
     enabled: termId !== null,
-    queryFn: async () => unwrap<FairnessReport>(await client.api.reports.fairness.$get({ query: { termId: String(termId) } })),
+    queryFn: async () => unwrap<FairnessReport>(await client.api.reports.fairness.$get({ query: { termId: String(termId), ...(teamId ? { teamId: String(teamId) } : {}) } })),
   });
 }
 
@@ -466,7 +466,7 @@ export type RosterAssignment = {
 };
 export type Roster = {
   version: number;
-  shifts: { shiftId: number; label: string; startAt: string; endAt: string; requiredVolunteers: number; assignments: RosterAssignment[] }[];
+  shifts: { shiftId: number; label: string; startAt: string; endAt: string; requiredVolunteers: number; teamName: string | null; assignments: RosterAssignment[] }[];
 };
 export type Candidate = {
   member: { id: number; firstName: string | null; lastName: string | null; email: string; studentNumber: string | null; collegeCode: string | null; yearLevel: number | null; termHours: number };

@@ -57,8 +57,9 @@ export async function hardRuleAuditPage(db: Db, after: number, { termId = null, 
       const shift = loaded?.shifts.find((s) => s.shiftId === a.shiftId);
       // No facts = the member is no longer active/onboarded; their assignment was valid when made.
       if (facts && shift) {
-        // ALREADY_ON_SHIFT is expected (they are on it). Classes are soft, never a violation here.
-        for (const r of checkEligibility(facts, shift, { include: [], exclude: [] }).hard) if (r !== 'ALREADY_ON_SHIFT') reasons.add(r);
+        // ALREADY_ON_SHIFT is expected (they are on it). NOT_ON_TEAM isn't a violation: people move between teams after they're assigned.
+        // Classes are soft, never a violation here.
+        for (const r of checkEligibility(facts, shift, { include: [], exclude: [] }).hard) if (r !== 'ALREADY_ON_SHIFT' && r !== 'NOT_ON_TEAM') reasons.add(r);
       }
       if (reasons.size) out.push({ ...a, reasons: [...reasons] });
     }

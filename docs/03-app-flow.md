@@ -50,7 +50,7 @@ flowchart TD
 | `/members` | adviser | Directory with filters (college, year, role, status, schedule submitted) |
 | `/members/view?id=` | adviser | Profile, term stats, teams (tick and save), assignment history, role/status actions |
 | `/access` | adviser | Access queue: Pending · Approved · Rejected · **Bulk pre-approve** |
-| `/reports/fairness` | adviser | Term selector, metrics, distribution chart, never-assigned list, CSV |
+| `/reports/fairness` | adviser | Term and team selectors, metrics, distribution chart, never-assigned list, CSV |
 | `/audit` | adviser | Filterable log |
 | `/settings` | adviser | General · Terms · Teams · Colleges & Courses · Scoring · AI |
 
@@ -129,13 +129,14 @@ stateDiagram-v2
 - **Event form → Schedule section**, with three ways to set shifts:
   - **Single block** (default): one start and one end (date + time), plus volunteers needed. This creates one shift labelled "Main". If the end is on a later date, a hint reads "Crosses midnight".
   - **Daily block**: date range + daily start/end time + volunteers per day, e.g. 13–15 Nov, 08:00–17:00, 6 per day. This creates shifts "Day 1…3" via `POST /events/:id/shifts/daily`.
-  - **Custom shifts**: an editable table (label, start, end, volunteers) with **Add shift**, for things like "Day 1 AM / Day 1 PM".
+  - **Custom shifts**: an editable table (label, start, end, volunteers, team) with **Add shift**, for things like "Day 1 AM / Day 1 PM". A new row starts on the previous row's team.
+  - Every shift belongs to one **team** (Ambassadors by default). Only that team's members are offered for it, by hand or by AssignAI. Single and Daily blocks have one Team select; Custom shifts have one per row.
 - Validation:
   - end after start
   - each shift ≤ 24 h
   - whole event ≤ 14 days
-  - a shift with volunteers can't be removed or moved (409 `SHIFT_HAS_ASSIGNMENTS` → "Cancel its 3 volunteers first")
-- Lists and cards show the event span (`13–15 Nov · 3 shifts`) and the overall staffing `14 / 18`. Event detail shows each shift's staffing bar.
+  - a shift with volunteers can't be removed, moved or given to another team (409 `SHIFT_HAS_ASSIGNMENTS` → "Cancel its 3 volunteers first")
+- Lists and cards show the event span (`13–15 Nov · 3 shifts`) and the overall staffing `14 / 18`. Event detail shows each shift's team and staffing bar.
 - The candidate dialog explains a conflict by day, e.g. "⚠ Class conflict on Sat 14 Nov".
 - Assignments can be created only on shifts that haven't ended, while the event is `draft` or `published`.
 - Attendance for a shift is enabled once `now ≥ shift.end_at` (Asia/Manila).
@@ -143,8 +144,8 @@ stateDiagram-v2
 
 ## 6. Manual assignment (Roster tab)
 
-1. The roster is grouped by shift. On a shift, the adviser clicks **Add volunteers**, which opens a dialog listing candidates from `GET /events/:id/candidates?shiftId=&search=`. A shift switcher in the dialog lets them move to the next shift without closing it.
-2. Each row shows the name, college, year and term load, plus a badge: ✅ Eligible · ⚠ Class conflict · ⛔ Unavailable / Double-booked / Already added / Schedule missing.
+1. The roster is grouped by shift, and each shift shows its team. On a shift, the adviser clicks **Add volunteers**, which opens a dialog listing the shift team's members from `GET /events/:id/candidates?shiftId=&search=`. Searching also finds people outside the team, marked ⛔ Not on this team. A shift switcher in the dialog lets them move to the next shift without closing it.
+2. Each row shows the name, college, year and term load, plus a badge: ✅ Eligible · ⚠ Class conflict · ⛔ Unavailable / Double-booked / Already added / Schedule missing / Not on this team.
 3. ⛔ rows are disabled. Selecting a ⚠ row reveals an "Override class conflict" checkbox for that row.
 4. **Add** → `POST /events/:id/assignments {items:[{shiftId, memberIds, overrideConflictIds}], source:'manual', expectedVersion}`.
    - 409 `VERSION_CONFLICT` → toast "Roster changed by someone else", then auto-refresh.
@@ -229,7 +230,7 @@ sequenceDiagram
 ## 9. Reports and audit
 
 - **Fairness report:**
-  - term picker at the top
+  - term and team pickers at the top (a team shows only its members and their hours on its shifts)
   - KPI row: Members eligible, Hours served (total and average), Gini of hours, Top-10% share, Never assigned, No-show rate, AI share, Override rate
   - histogram of hours per member
   - table sortable by hours (and shift count), with a never-assigned filter

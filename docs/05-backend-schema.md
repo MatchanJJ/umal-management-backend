@@ -43,6 +43,7 @@ erDiagram
   terms ||--o{ events : in
   members ||--o{ events : creates
   events ||--|{ shifts : "has 1..n"
+  teams ||--o{ shifts : "filled by"
   shifts ||--o{ assignments : staffs
   members ||--o{ assignments : serves
   ai_sessions ||--o{ ai_turns : has
@@ -220,6 +221,7 @@ CREATE TABLE shifts (
   start_at             TEXT NOT NULL,               -- 'YYYY-MM-DDTHH:MM' local; may cross midnight
   end_at               TEXT NOT NULL,
   required_volunteers  INTEGER NOT NULL CHECK (required_volunteers BETWEEN 1 AND 200),
+  team_id              INTEGER REFERENCES teams(id), -- only this team's members can fill it; required on every write (nullable only because SQLite can't ADD a NOT NULL foreign key)
   position             INTEGER NOT NULL,            -- display order (chronological by default)
   active               INTEGER NOT NULL DEFAULT 1,  -- 0 = removed (only allowed with no active assignments)
   created_at           TEXT NOT NULL,
@@ -323,14 +325,14 @@ CREATE TABLE settings (
 
 | Name | Values |
 |---|---|
-| Role | `member`, `adviser` |
+| Role | `member`, `adviser`, `admin` |
 | Member status | `active`, `inactive` |
 | Access status | `pending`, `approved`, `rejected` |
 | Event status | `draft`, `published`, `completed`, `cancelled` |
 | Assignment status | `assigned`, `attended`, `no_show`, `excused`, `cancelled` |
 | Assignment source | `ai`, `manual` |
-| Eligibility reason | `ALREADY_ON_SHIFT`, `DOUBLE_BOOKED`, `UNAVAILABLE`, `SCHEDULE_MISSING`, `CLASS_CONFLICT`, `PINNED_EXCLUDE` |
-| Audit actions | `access.approve`, `access.reject`, `access.bulk_approve`, `member.role_change`, `member.status_change`, `member.onboard`, `event.create`, `event.update`, `event.publish`, `event.cancel`, `shift.create`, `shift.update`, `shift.remove`, `assignment.create`, `assignment.override_conflict`, `assignment.cancel`, `attendance.mark`, `term.create`, `term.activate`, `settings.update`, `catalog.update` |
+| Eligibility reason | `ALREADY_ON_SHIFT`, `NOT_ON_TEAM`, `DOUBLE_BOOKED`, `UNAVAILABLE`, `SCHEDULE_MISSING`, `CLASS_CONFLICT`, `PINNED_EXCLUDE` |
+| Audit actions | `access.approve`, `access.reject`, `access.bulk_approve`, `member.role_change`, `member.status_change`, `member.onboard`, `member.erase`, `member.teams_change`, `team.create`, `team.update`, `event.create`, `event.update`, `event.publish`, `event.cancel`, `shift.create`, `shift.update`, `shift.remove`, `assignment.create`, `assignment.override_conflict`, `assignment.cancel`, `assignment.cancel_request`, `assignment.cancel_request_reject`, `attendance.mark`, `term.create`, `term.activate`, `settings.update`, `catalog.update` |
 
 ## 6. Settings keys (defaults)
 
@@ -441,15 +443,16 @@ WHERE a1.status <> 'cancelled' AND e1.status <> 'cancelled' AND e2.status <> 'ca
   AND s1.start_at < s2.end_at AND s2.start_at < s1.end_at;
 ```
 
-Unavailability needs the day-segment split, so `services/hard-rule-audit.ts` checks it in TypeScript. It reloads each non-cancelled assignment's facts with `loadCandidates(db, eventId, { memberIds, shiftIds })`, then asserts `checkEligibility(...).hard` for that shift contains nothing except `ALREADY_ON_SHIFT` (expected, since the member is on the shift). Classes are excluded unless `conflict_override = 1`.
+Unavailability needs the day-segment split, so `services/hard-rule-audit.ts` checks it in TypeScript. It reloads each non-cancelled assignment's facts with `loadCandidates(db, eventId, { memberIds, shiftIds })`, then asserts `checkEligibility(...).hard` for that shift contains nothing except `ALREADY_ON_SHIFT` (expected, since the member is on the shift) and `NOT_ON_TEAM` (people move between teams after they're assigned). Classes are excluded unless `conflict_override = 1`.
 
 ## 9. Integrity rules enforced in code (not expressible in SQLite)
 
 1. `events.term_id` must be the term whose `[start_date, end_date]` contains `date(start_at)`. Validated on create/update; if none exists → 422 `NO_TERM_FOR_DATE`. Event span (first shift start → last shift end) ≤ 14 days, otherwise 422 `VALIDATION`.
 2. Every event has ≥ 1 active shift. Each shift lasts ≤ 24 h. `events.start_at`/`end_at` are recomputed from active shifts in the same batch as any shift change. Shifts of one event may overlap each other (e.g. an all-day crew plus a lunch crew); the same member can't hold two overlapping shifts (`DOUBLE_BOOKED`).
-3. A shift with non-cancelled assignments can't be removed or moved (409 `SHIFT_HAS_ASSIGNMENTS`); cancel those assignments first. Its label and `required_volunteers` (not below the active count) can still change.
+3. A shift with non-cancelled assignments can't be removed, moved or given to another team (409 `SHIFT_HAS_ASSIGNMENTS`); cancel those assignments first. Its label and `required_volunteers` (not below the active count) can still change.
 4. `assignments.event_id` must equal the shift's `event_id`.
 5. `members.course_id` must belong to `members.college_id`.
 6. Only `role='member'` rows can be inserted into `assignments.member_id`.
 7. `class_entries` within one schedule must not overlap each other on the same weekday.
 8. Every roster/attendance/event/shift mutation goes through the `write_guards` + `events.version` batch pattern (TRD §8.5).
+9. Every shift write carries a `team_id` (Zod). A new shift, or one moved to another team, needs an active team (422); an existing shift keeps its team even after that team is deactivated.

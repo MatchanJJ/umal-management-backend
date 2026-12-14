@@ -29,8 +29,8 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-/** Null when the term doesn't exist. */
-export async function fairnessReport(D: D1Database, termId: number): Promise<FairnessReport | null> {
+/** Null when the term doesn't exist. With `teamId`: that team's members, their hours on that team's shifts, and AI picks for its shifts. */
+export async function fairnessReport(D: D1Database, termId: number, teamId: number | null = null): Promise<FairnessReport | null> {
   const [termRes, membersRes, outcomesRes] = await D.batch([
     D.prepare(`SELECT id, name, start_date AS startDate, end_date AS endDate, is_active AS isActive FROM terms WHERE id = ?1`).bind(termId),
     // Schema §8.2, plus name and college for the table and CSV.
@@ -46,15 +46,18 @@ export async function fairnessReport(D: D1Database, termId: number): Promise<Fai
        LEFT JOIN (
          SELECT a.id, a.member_id, a.status, a.source, s.start_at, s.end_at
          FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN events e ON e.id = a.event_id
-         WHERE e.term_id = ?1 AND a.status IN ('assigned','attended','no_show')
+         WHERE e.term_id = ?1 AND a.status IN ('assigned','attended','no_show') AND (?2 IS NULL OR s.team_id = ?2)
        ) t ON t.member_id = m.id
        WHERE m.role = 'member' AND m.status = 'active' AND m.onboarded_at IS NOT NULL
+         AND (?2 IS NULL OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.member_id = m.id AND tm.team_id = ?2))
        GROUP BY m.id ORDER BY hours DESC, name`,
-    ).bind(termId),
+    ).bind(termId, teamId),
     D.prepare(
-      `SELECT s.outcome_json AS outcome FROM ai_sessions s JOIN events e ON e.id = s.event_id
+      `SELECT s.outcome_json AS outcome,
+              CASE WHEN ?2 IS NULL THEN NULL ELSE (SELECT json_group_array(sh.id) FROM shifts sh WHERE sh.event_id = s.event_id AND sh.team_id = ?2) END AS teamShifts
+       FROM ai_sessions s JOIN events e ON e.id = s.event_id
        WHERE e.term_id = ?1 AND s.status = 'approved' AND s.outcome_json IS NOT NULL`,
-    ).bind(termId),
+    ).bind(termId, teamId),
   ]);
   const t = termRes.results[0] as { id: number; name: string; startDate: string; endDate: string; isActive: number } | undefined;
   if (!t) return null;
@@ -66,10 +69,13 @@ export async function fairnessReport(D: D1Database, termId: number): Promise<Fai
 
   let recommended = 0;
   let overridden = 0;
-  for (const { outcome } of outcomesRes.results as { outcome: string }[]) {
-    const o = JSON.parse(outcome) as { recommended: unknown[]; removed: unknown[]; added: unknown[] };
-    recommended += o.recommended.length;
-    overridden += o.removed.length + o.added.length;
+  for (const { outcome, teamShifts } of outcomesRes.results as { outcome: string; teamShifts: string | null }[]) {
+    type Pair = [shiftId: number, memberId: number];
+    const o = JSON.parse(outcome) as { recommended: Pair[]; removed: Pair[]; added: Pair[] };
+    const ids: number[] | null = teamShifts && JSON.parse(teamShifts);
+    const count = (pairs: Pair[]) => (ids ? pairs.filter(([shiftId]) => ids.includes(shiftId)).length : pairs.length);
+    recommended += count(o.recommended);
+    overridden += count(o.removed) + count(o.added);
   }
 
   return {

@@ -10,10 +10,10 @@ export async function signInAs(page: Page, email: string, role: 'member' | 'advi
   expect(res.status(), await res.text()).toBe(200);
 }
 
-/** A separate signed-in API context, so creating members never replaces the page's adviser session. */
-export async function apiAs(email: string, role: 'member' | 'adviser', firstName?: string): Promise<APIRequestContext> {
+/** A separate signed-in API context, so creating members never replaces the page's adviser session. `teams`: names (default Ambassadors). */
+export async function apiAs(email: string, role: 'member' | 'adviser', firstName?: string, teams?: string[]): Promise<APIRequestContext> {
   const ctx = await request.newContext({ baseURL: BASE });
-  const res = await ctx.post('/api/test/login', { data: { email, role, firstName } });
+  const res = await ctx.post('/api/test/login', { data: { email, role, firstName, teams } });
   expect(res.status(), await res.text()).toBe(200);
   return ctx;
 }
@@ -39,9 +39,16 @@ export async function acceptPrivacy(page: Page) {
   await expect(page).toHaveURL(/\/onboarding\/$/);
 }
 
+/** Puts the event's shifts on Ambassadors (every test member's team) unless the body names a team. */
+export async function onAmbassadors(page: Page, body: { shifts?: object[] }) {
+  const teams = (await (await page.request.get('/api/teams')).json()) as { id: number; name: string }[];
+  const teamId = teams.find((t) => t.name === 'Ambassadors')!.id;
+  return body.shifts ? { ...body, shifts: body.shifts.map((s) => ({ teamId, ...s })) } : { teamId, ...body };
+}
+
 /** Creates an event over the API (as the page's adviser) and optionally publishes it; returns the event with shifts. */
 export async function apiEvent(page: Page, body: object, publish = true) {
-  const res = await page.request.post('/api/events', { data: body });
+  const res = await page.request.post('/api/events', { data: await onAmbassadors(page, body) });
   expect(res.status(), await res.text()).toBe(201);
   let ev = (await res.json()) as { id: number; version: number; shifts: { id: number; label: string }[] };
   if (publish) {

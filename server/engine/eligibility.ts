@@ -10,6 +10,7 @@ export function checkEligibility(f: CandidateFacts, shift: ShiftCtx, pins: Pins)
   const soft: Reason[] = [];
 
   if (f.bookings.some((b) => b.shiftId === shift.shiftId)) hard.push('ALREADY_ON_SHIFT');
+  if (shift.teamId !== null && !f.teamIds.includes(shift.teamId)) hard.push('NOT_ON_TEAM');
   // Any other non-cancelled shift (any event, incl. this one) whose interval overlaps this shift's.
   if (f.bookings.some((b) => b.shiftId !== shift.shiftId && overlaps(b.start, b.end, shift.startAt, shift.endAt))) {
     hard.push('DOUBLE_BOOKED');

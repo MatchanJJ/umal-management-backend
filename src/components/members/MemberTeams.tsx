@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useSetMemberTeams, useTeams } from '@/lib/api';
 import type { TeamRef } from '../../../shared/api';
 
-/** Member profile → Teams: staff tick the teams this member belongs to. Read-only once their data is erased. */
+/** Member profile → Teams: staff tick the teams this member belongs to; they're only offered for those teams' shifts. Read-only once their data is erased. */
 export function MemberTeams({ memberId, current, readOnly }: { memberId: number; current: TeamRef[]; readOnly: boolean }) {
   const { data: active } = useTeams();
   const save = useSetMemberTeams(memberId);
@@ -57,7 +57,7 @@ export function MemberTeams({ memberId, current, readOnly }: { memberId: number;
               Save teams
             </Button>
           )}
-          {!picked.size && <span className="text-sm text-muted-foreground">Not in any team yet.</span>}
+          {!picked.size && <span className="text-sm text-muted-foreground">Not in any team, so they won&apos;t be offered for shifts.</span>}
         </form>
       )}
     </section>

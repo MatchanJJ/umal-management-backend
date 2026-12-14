@@ -14,6 +14,8 @@ export type CandidateFacts = {
   yearLevel: number | null;
   isNew: boolean;
   heightCm: number | null;
+  /** Teams the member belongs to. */
+  teamIds: number[];
   scheduleSubmitted: boolean;
   classesByWeekday: Partial<Record<Weekday, Interval[]>>;
   weeklyUnavailable: Partial<Record<Weekday, Interval[]>>;
@@ -33,6 +35,8 @@ export type ShiftCtx = {
   startAt: string;
   endAt: string;
   requiredVolunteers: number;
+  /** Only this team's members are eligible; null = anyone. */
+  teamId: number | null;
   activeCount: number;
   termStart: string;
   termEnd: string;

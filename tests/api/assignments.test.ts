@@ -40,9 +40,9 @@ async function event(): Promise<Ev> {
   const res = await call('POST', '/events', {
     title: 'Open House',
     shifts: [
-      { label: 'S1', startAt: '2027-03-04T08:00', endAt: '2027-03-04T12:00', requiredVolunteers: 2 },
-      { label: 'S2', startAt: '2027-03-04T11:00', endAt: '2027-03-04T14:00', requiredVolunteers: 2 },
-      { label: 'S3', startAt: '2027-03-04T13:00', endAt: '2027-03-04T17:00', requiredVolunteers: 2 },
+      { label: 'S1', startAt: '2027-03-04T08:00', endAt: '2027-03-04T12:00', requiredVolunteers: 2, teamId: 1 },
+      { label: 'S2', startAt: '2027-03-04T11:00', endAt: '2027-03-04T14:00', requiredVolunteers: 2, teamId: 1 },
+      { label: 'S3', startAt: '2027-03-04T13:00', endAt: '2027-03-04T17:00', requiredVolunteers: 2, teamId: 1 },
     ],
   });
   expect(res.status).toBe(201);

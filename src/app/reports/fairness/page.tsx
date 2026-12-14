@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { REASON_LABEL } from '@/components/events/EligibilityBadge';
-import { useFairness, useHardRuleAudit, useTerms } from '@/lib/api';
+import { useFairness, useHardRuleAudit, useTeams, useTerms } from '@/lib/api';
 import { shiftWhen } from '@/lib/format';
 import type { FairnessReport } from '../../../../shared/reports';
 
@@ -153,7 +153,10 @@ function Report() {
   const terms = useTerms();
   const [picked, setPicked] = useState<number | null>(null);
   const termId = picked ?? terms.data?.find((t) => t.isActive)?.id ?? terms.data?.[0]?.id ?? null;
-  const report = useFairness(termId);
+  const teams = useTeams(true);
+  const [team, setTeam] = useState('all');
+  const teamId = team === 'all' ? null : Number(team);
+  const report = useFairness(termId, teamId);
 
   if (terms.isLoading) return <Skeleton className="h-64" />;
   if (!terms.data?.length) return <p className="text-sm text-muted-foreground">Create a term in Settings to see its fairness report.</p>;
@@ -177,10 +180,26 @@ function Report() {
             </SelectContent>
           </Select>
         </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="team">Team</Label>
+          <Select value={team} onValueChange={setTeam}>
+            <SelectTrigger id="team" className="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All teams</SelectItem>
+              {teams.data?.map((t) => (
+                <SelectItem key={t.id} value={String(t.id)}>
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <div className="flex-1" />
         {termId && (
           <Button variant="outline" asChild>
-            <a href={`/api/reports/fairness.csv?termId=${termId}`} download>
+            <a href={`/api/reports/fairness.csv?termId=${termId}${teamId ? `&teamId=${teamId}` : ''}`} download>
               <DownloadIcon className="size-4" aria-hidden /> Export CSV
             </a>
           </Button>

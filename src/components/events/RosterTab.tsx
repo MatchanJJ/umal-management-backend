@@ -82,7 +82,10 @@ export function RosterTab({ event }: { event: EventDTO }) {
                 <h3 id={`shift-${s.shiftId}`} className="font-semibold">
                   {s.label}
                 </h3>
-                <p className="text-[13px] text-muted-foreground tabular-nums">{shiftWhen(s.startAt, s.endAt)}</p>
+                <p className="text-[13px] text-muted-foreground tabular-nums">
+                  {s.teamName && `${s.teamName} · `}
+                  {shiftWhen(s.startAt, s.endAt)}
+                </p>
               </div>
               <StaffingBar filled={s.assignments.length} required={s.requiredVolunteers} className="w-40" />
               <Button size="sm" variant="outline" disabled={!open} onClick={() => setAdding(s.shiftId)}>
