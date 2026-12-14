@@ -8,7 +8,10 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI, // a stray test.only must not silently skip the rest in CI
   workers: 1,
-  timeout: 60_000,
+  // CI runners are sometimes much slower (next dev compiles each page on its first visit): give them 2× the test time
+  // and 3× the wait for each check. Local runs keep the strict limits.
+  timeout: process.env.CI ? 120_000 : 60_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   use: { baseURL: 'http://localhost:3100', trace: 'retain-on-failure', ...devices['Desktop Chrome'] },
   webServer: [
     { command: 'pnpm exec wrangler pages dev --port 8788 --binding AI_PROVIDER=fake', url: 'http://localhost:8788/api/health', reuseExistingServer: false, timeout: 120_000 },
