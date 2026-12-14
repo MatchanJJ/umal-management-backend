@@ -24,7 +24,18 @@ export async function accessFor(D: D1Database, member: { id: number; role: Role 
 }
 
 /** "May staff `teamId` shifts on events tagged `tagId`" (null = any event), merged over the person's active roles. */
-export type StaffingRule = { teamId: number; tagId: number | null; attendance: boolean };
+export type StaffingRule = { teamId: number; tagId: number | null; attendance: boolean; assignai: boolean };
+
+/**
+ * The person's staffing rules; `member` is the SQL parameter holding their id. GROUP BY treats NULL tags as equal, so a
+ * rule two roles share comes back once, with attendance or AssignAI if either role has it.
+ */
+export const staffingRulesSql = (member: string) =>
+  `SELECT s.team_id AS teamId, s.tag_id AS tagId, MAX(r.can_attendance) AS attendance, MAX(r.can_assignai) AS assignai
+   FROM member_lead_roles mr JOIN lead_roles r ON r.id = mr.role_id AND r.active = 1 JOIN lead_role_staffing s ON s.role_id = r.id
+   WHERE mr.member_id = ${member} GROUP BY s.team_id, s.tag_id`;
+type RuleRow = { teamId: number; tagId: number | null; attendance: number; assignai: number };
+export const toRules = (rows: RuleRow[]): StaffingRule[] => rows.map((r) => ({ ...r, attendance: r.attendance === 1, assignai: r.assignai === 1 }));
 /** `eventTagSets`: per active role with Create and edit events, the tags it covers. */
 export type Powers = { staff: boolean; rules: StaffingRule[]; eventTagSets: number[][] };
 
@@ -32,18 +43,10 @@ export const STAFF_POWERS: Powers = { staff: true, rules: [], eventTagSets: [] }
 
 export async function powersFor(D: D1Database, member: { id: number; role: Role }): Promise<Powers> {
   if (isStaff(member.role)) return STAFF_POWERS;
-  // GROUP BY treats NULL tags as equal, so a rule two roles share comes back once, with attendance if either role has it.
-  const [rules, sets] = await D.batch<unknown>([
-    D.prepare(
-      `SELECT s.team_id AS teamId, s.tag_id AS tagId, MAX(r.can_attendance) AS attendance
-       FROM member_lead_roles mr JOIN lead_roles r ON r.id = mr.role_id AND r.active = 1 JOIN lead_role_staffing s ON s.role_id = r.id
-       WHERE mr.member_id = ?1 GROUP BY s.team_id, s.tag_id`,
-    ).bind(member.id),
-    D.prepare(EVENT_TAG_SETS).bind(member.id),
-  ]);
+  const [rules, sets] = await D.batch<unknown>([D.prepare(staffingRulesSql('?1')).bind(member.id), D.prepare(EVENT_TAG_SETS).bind(member.id)]);
   return {
     staff: false,
-    rules: (rules.results as { teamId: number; tagId: number | null; attendance: number }[]).map((r) => ({ ...r, attendance: r.attendance === 1 })),
+    rules: toRules(rules.results as RuleRow[]),
     eventTagSets: tagSets(sets.results as { tags: string }[]),
   };
 }
@@ -62,13 +65,14 @@ export const coversTags = (p: Powers, tagIds: number[]) =>
 export function eventCan(p: Powers, e: { tags: { id: number }[]; shifts: { id: number; teamId: number | null }[] }): EventCan {
   if (p.staff) {
     const all = e.shifts.map((s) => s.id);
-    return { edit: true, staffShiftIds: all, attendanceShiftIds: all };
+    return { edit: true, staffShiftIds: all, attendanceShiftIds: all, aiShiftIds: all };
   }
   const rules = (s: { teamId: number | null }) => p.rules.filter((r) => r.teamId === s.teamId && (r.tagId === null || e.tags.some((t) => t.id === r.tagId)));
   return {
     edit: coversTags(p, e.tags.map((t) => t.id)),
     staffShiftIds: e.shifts.filter((s) => rules(s).length > 0).map((s) => s.id),
     attendanceShiftIds: e.shifts.filter((s) => rules(s).some((r) => r.attendance)).map((s) => s.id),
+    aiShiftIds: e.shifts.filter((s) => rules(s).some((r) => r.assignai)).map((s) => s.id),
   };
 }
 

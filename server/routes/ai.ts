@@ -4,6 +4,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { ConstraintsInput, TurnInput, type ResultDTO, type SessionResponse, type TurnDTO, type TurnResponse } from '../../shared/ai';
 import { Constraints, defaultConstraints, type Pins } from '../../shared/constraints';
+import { isStaff } from '../../shared/enums';
 import { DAY_NAMES } from '../../shared/schedule';
 import { AI_TURNS_PER_DAY, AI_TURNS_PER_DAY_ALL, SETTINGS_DEFAULTS } from '../../shared/settings';
 import { interpret } from '../ai/interpret';
@@ -13,8 +14,9 @@ import { getDb } from '../db/client';
 import { allocateShifts, daysBetween, segments, type ShiftsAllocation } from '../engine';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireStaff } from '../middleware/auth';
+import { requireMember } from '../middleware/auth';
 import { loadCandidates, type Loaded } from '../services/candidate-loader';
+import { eventCan, STAFF_POWERS, staffingRulesSql, toRules, type Powers } from '../services/permissions';
 import { validate } from '../validate';
 
 /** `error` of a turn reserved before its LLM call; cleared when the turn completes, so one left behind was cut off. */
@@ -31,10 +33,32 @@ const parseSession = (s: SessionRow) => ({
   scope: JSON.parse(s.scope_json) as { shiftIds: number[] },
 });
 
-/** Owner-only, open sessions (other advisers get 403; a closed session is read-only). */
+/**
+ * The caller's staffing rules (member id in ?2) as JSON, read in the same statement as the session, so a lead's AssignAI
+ * check costs no extra D1 statement on a turn (budget: docs/CLAUDE.md).
+ */
+const RULES_JSON = `(SELECT json_group_array(json_object('teamId', teamId, 'tagId', tagId, 'attendance', attendance, 'assignai', assignai))
+  FROM (${staffingRulesSql('?2')}))`;
+const SESSION_WITH_RULES = `SELECT *, ${RULES_JSON} AS rules FROM ai_sessions WHERE id = ?1`;
+/** Staffing rules only, which is all `aiShifts` reads. */
+const powersOf = (c: Context<AppEnv>, rules: string): Powers =>
+  isStaff(c.get('member')!.role) ? STAFF_POWERS : { staff: false, rules: toRules(JSON.parse(rules)), eventTagSets: [] };
+
+/** TRD §5: the loaded shifts this person may run AssignAI on (staff: all). */
+const aiShifts = (p: Powers, loaded: Loaded) =>
+  eventCan(p, { tags: loaded.tagIds.map((id) => ({ id })), shifts: loaded.shifts.map((s) => ({ id: s.shiftId, teamId: s.teamId })) }).aiShiftIds;
+
+/** A 403 when the scope names a shift this person can't run AssignAI on. Call after checkScope, so every id is loaded. */
+function outsideAi(c: Context<AppEnv>, p: Powers, loaded: Loaded, shiftIds: number[]): Fail | null {
+  const allowed = aiShifts(p, loaded);
+  const denied = shiftIds.find((id) => !allowed.includes(id));
+  return denied ? { ok: false, res: apiError(c, 403, 'FORBIDDEN', `Your role can't use AssignAI on ${loaded.labels.get(denied)}`) } : null;
+}
+
+/** Owner-only, open sessions (anyone else gets 403; a closed session is read-only). */
 function guardSession(c: Context<AppEnv>, s: SessionRow | null | undefined, needOpen: boolean): Response | null {
   if (!s) return apiError(c, 404, 'NOT_FOUND', 'Session not found');
-  if (s.created_by !== c.get('member')!.id) return apiError(c, 403, 'FORBIDDEN', 'This AssignAI session belongs to another adviser');
+  if (s.created_by !== c.get('member')!.id) return apiError(c, 403, 'FORBIDDEN', 'This AssignAI session belongs to someone else');
   if (needOpen && s.status !== 'open') return apiError(c, 409, 'CONFLICT', 'This session is closed. Start a new one.');
   return null;
 }
@@ -95,10 +119,17 @@ const lastResultJson = (alloc: ShiftsAllocation) =>
   });
 
 /** Loads facts for the scope (9 statements) and runs the engine. */
-async function rank(c: Context<AppEnv>, eventId: number, constraints: Constraints, pins: Pins, shiftIds: number[]): Promise<Ok<{ loaded: Loaded; alloc: ShiftsAllocation }> | Fail> {
+async function rank(
+  c: Context<AppEnv>,
+  p: Powers,
+  eventId: number,
+  constraints: Constraints,
+  pins: Pins,
+  shiftIds: number[],
+): Promise<Ok<{ loaded: Loaded; alloc: ShiftsAllocation }> | Fail> {
   const loaded = await loadCandidates(getDb(c.env), eventId, { shiftIds });
   if (!loaded) return { ok: false, res: apiError(c, 404, 'NOT_FOUND', 'Event not found') };
-  const bad = checkScope(c, loaded, shiftIds);
+  const bad = checkScope(c, loaded, shiftIds) ?? outsideAi(c, p, loaded, shiftIds);
   if (bad) return bad;
   return { ok: true, loaded, alloc: allocateShifts(loaded.facts, constraints, pins, loaded.shifts) };
 }
@@ -114,12 +145,13 @@ async function readTurns(c: Context<AppEnv>, sessionId: number): Promise<TurnDTO
   return rows.map(({ assumptions_json, ...t }) => ({ ...t, assumptions: JSON.parse(assumptions_json) as string[] }));
 }
 
-async function sessionResponse(c: Context<AppEnv>, s: SessionRow): Promise<Response> {
+async function sessionResponse(c: Context<AppEnv>, s: SessionRow, p: Powers): Promise<Response> {
   const { constraints, pins, scope } = parseSession(s);
   const loaded = await loadCandidates(getDb(c.env), s.event_id, { shiftIds: scope.shiftIds });
   if (!loaded) return apiError(c, 404, 'NOT_FOUND', 'Event not found');
-  // Ended shifts drop out of a resumed session's scope rather than failing it.
-  const live = loaded.shifts.filter((x) => x.endAt > x.now);
+  // Ended shifts, and shifts a lead's role no longer covers, drop out of a resumed session's scope rather than failing it.
+  const allowed = aiShifts(p, loaded);
+  const live = loaded.shifts.filter((x) => x.endAt > x.now && allowed.includes(x.shiftId));
   const alloc = allocateShifts(loaded.facts, constraints, pins, live);
   const body: SessionResponse = {
     session: { id: s.id, eventId: s.event_id, status: s.status, constraints, pins, scope: { shiftIds: live.map((x) => x.shiftId) } },
@@ -130,17 +162,20 @@ async function sessionResponse(c: Context<AppEnv>, s: SessionRow): Promise<Respo
   return c.json(body);
 }
 
-// POST /api/events/:id/ai-sessions — start or resume this adviser's open session (mounted on the events router).
+// POST /api/events/:id/ai-sessions — start or resume this person's open session (mounted on the events router, behind requireLead).
 export async function startSession(c: Context<AppEnv>, eventId: number): Promise<Response> {
   const D = c.env.DB;
   const actor = c.get('member')!.id;
+  const p = c.get('powers')!;
   const loaded = await loadCandidates(getDb(c.env), eventId);
   if (!loaded) return apiError(c, 404, 'NOT_FOUND', 'Event not found');
+  const allowed = aiShifts(p, loaded);
+  if (allowed.length === 0) return apiError(c, 403, 'FORBIDDEN', "Your role can't use AssignAI on this event");
   if (loaded.event.status !== 'draft' && loaded.event.status !== 'published') {
     return apiError(c, 409, 'CONFLICT', `AssignAI isn't available for a ${loaded.event.status} event`);
   }
-  // App Flow §7.1: default scope = shifts that haven't ended and still have open slots.
-  const scope = { shiftIds: loaded.shifts.filter((s) => s.endAt > s.now && s.remainingSlots > 0).map((s) => s.shiftId) };
+  // App Flow §7.1: default scope = shifts that haven't ended and still have open slots (a lead's: of their AssignAI shifts).
+  const scope = { shiftIds: loaded.shifts.filter((s) => s.endAt > s.now && s.remainingSlots > 0 && allowed.includes(s.shiftId)).map((s) => s.shiftId) };
   const now = new Date().toISOString();
   await D.prepare(
     `INSERT INTO ai_sessions (event_id, created_by, constraints_json, scope_json, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
@@ -149,16 +184,17 @@ export async function startSession(c: Context<AppEnv>, eventId: number): Promise
     .bind(eventId, actor, JSON.stringify(defaultConstraints()), JSON.stringify(scope), now)
     .run();
   const s = await D.prepare(`SELECT * FROM ai_sessions WHERE event_id = ?1 AND created_by = ?2 AND status = 'open'`).bind(eventId, actor).first<SessionRow>();
-  return sessionResponse(c, s!);
+  return sessionResponse(c, s!, p);
 }
 
+// Owner-only: a session exists only if its owner could start one; each request re-checks their AssignAI shifts.
 export const aiSessions = new Hono<AppEnv>()
-  .use(...requireStaff)
+  .use(...requireMember)
 
   .get('/:id', validate('param', IdParam), async (c) => {
-    const s = await c.env.DB.prepare(`SELECT * FROM ai_sessions WHERE id = ?1`).bind(c.req.valid('param').id).first<SessionRow>();
+    const s = await c.env.DB.prepare(SESSION_WITH_RULES).bind(c.req.valid('param').id, c.get('member')!.id).first<SessionRow & { rules: string }>();
     const blocked = guardSession(c, s, false);
-    return blocked ?? sessionResponse(c, s!);
+    return blocked ?? sessionResponse(c, s!, powersOf(c, s!.rules));
   })
 
   .post('/:id/turns', validate('param', IdParam), validate('json', TurnInput), async (c) => {
@@ -167,7 +203,7 @@ export const aiSessions = new Hono<AppEnv>()
     const actor = c.get('member')!.id;
     const D = c.env.DB;
 
-    // 1 statement: reserve this turn under the hourly, daily and app-wide caps (only on the adviser's own open session),
+    // 1 statement: reserve this turn under the hourly, daily and app-wide caps (only on the caller's own open session),
     // returning the session, vocabulary and last 3 finished turns. One INSERT…SELECT is atomic in D1, so parallel requests
     // can't all slip under a cap, and a turn cut off mid-LLM-call still counts.
     const now = Date.now();
@@ -185,10 +221,11 @@ export const aiSessions = new Hono<AppEnv>()
             'pins_json', pins_json, 'scope_json', scope_json) FROM ai_sessions WHERE id = ?1) AS session,
          (SELECT json_group_array(json_object('code', code, 'name', name)) FROM colleges WHERE active = 1) AS colleges,
          (SELECT json_group_array(json_object('u', user_message, 'r', reply)) FROM
-            (SELECT user_message, reply FROM ai_turns WHERE session_id = ?1 AND user_message IS NOT NULL AND error IS NOT '${UNFINISHED}' ORDER BY id DESC LIMIT 3)) AS history`,
+            (SELECT user_message, reply FROM ai_turns WHERE session_id = ?1 AND user_message IS NOT NULL AND error IS NOT '${UNFINISHED}' ORDER BY id DESC LIMIT 3)) AS history,
+         ${RULES_JSON} AS rules`,
     )
       .bind(id, actor, message, since(0), since(3_600_000), SETTINGS_DEFAULTS['ai.turnsPerHour'], since(86_400_000), AI_TURNS_PER_DAY, AI_TURNS_PER_DAY_ALL)
-      .first<{ id: number; session: string; colleges: string; history: string }>();
+      .first<{ id: number; session: string; colleges: string; history: string; rules: string }>();
     if (!reserved) {
       // Error path only: say why (missing / not yours / closed), else it was a cap.
       const blocked = guardSession(c, await D.prepare(`SELECT * FROM ai_sessions WHERE id = ?1`).bind(id).first<SessionRow>(), true);
@@ -204,7 +241,7 @@ export const aiSessions = new Hono<AppEnv>()
       await unreserve();
       return apiError(c, 404, 'NOT_FOUND', 'Event not found');
     }
-    const bad = checkScope(c, loaded, scope.shiftIds);
+    const bad = checkScope(c, loaded, scope.shiftIds) ?? outsideAi(c, powersOf(c, reserved.rules), loaded, scope.shiftIds);
     if (bad) {
       await unreserve();
       return bad.res;
@@ -267,10 +304,10 @@ export const aiSessions = new Hono<AppEnv>()
     const { id } = c.req.valid('param');
     const { constraints, pins, scope } = c.req.valid('json');
     const D = c.env.DB;
-    const s = await D.prepare(`SELECT * FROM ai_sessions WHERE id = ?1`).bind(id).first<SessionRow>();
+    const s = await D.prepare(SESSION_WITH_RULES).bind(id, c.get('member')!.id).first<SessionRow & { rules: string }>();
     const blocked = guardSession(c, s, true);
     if (blocked) return blocked;
-    const ranked = await rank(c, s!.event_id, constraints, pins, scope.shiftIds);
+    const ranked = await rank(c, powersOf(c, s!.rules), s!.event_id, constraints, pins, scope.shiftIds);
     if (!ranked.ok) return ranked.res;
     const now = new Date().toISOString();
     const [inserted] = await D.batch([

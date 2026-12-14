@@ -18,7 +18,7 @@ import { getDb } from '../db/client';
 import { averageHours, checkEligibility, daysBetween, scoreCandidate } from '../engine';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
-import { requireLead, requireStaff, withPowers } from '../middleware/auth';
+import { requireLead, withPowers } from '../middleware/auth';
 import { CreateAssignmentsInput, isLateCancelRequest } from '../../shared/assignments';
 import { ScoringWeights } from '../../shared/settings';
 import { manilaNow } from '../../shared/time';
@@ -407,7 +407,7 @@ export const events = new Hono<AppEnv>()
   })
 
   // Start or resume this adviser's AssignAI session (App Flow §7.2).
-  .post('/:id/ai-sessions', ...requireStaff, validate('param', IdParam), (c) => startSession(c, c.req.valid('param').id))
+  .post('/:id/ai-sessions', ...requireLead, validate('param', IdParam), (c) => startSession(c, c.req.valid('param').id))
 
   // TRD §8.5: the only route that creates assignments (manual adds and AI approvals).
   .post('/:id/assignments', ...requireLead, validate('param', IdParam), validate('json', CreateAssignmentsInput), async (c) => {

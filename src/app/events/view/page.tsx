@@ -156,14 +156,14 @@ function View({ staff }: { staff: boolean }) {
         <Tabs value={tab} onValueChange={setTab} className="gap-4">
           <TabsList>
             <TabsTrigger value="roster">Roster</TabsTrigger>
-            {staff && <TabsTrigger value="assignai">AssignAI</TabsTrigger>}
+            {can.aiShiftIds.length > 0 && <TabsTrigger value="assignai">AssignAI</TabsTrigger>}
             {can.attendanceShiftIds.length > 0 && <TabsTrigger value="attendance">Attendance</TabsTrigger>}
             {staff && <TabsTrigger value="activity">Activity</TabsTrigger>}
           </TabsList>
           <TabsContent value="roster">
             <RosterTab event={event} staff={staff} />
           </TabsContent>
-          {staff && (
+          {can.aiShiftIds.length > 0 && (
             <TabsContent value="assignai">
               {editable ? (
                 <AssignAITab event={event} onApproved={() => setTab('roster')} />

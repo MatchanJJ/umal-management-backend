@@ -24,8 +24,8 @@ export const SettingsPatch = z
 export type Settings = Required<z.infer<typeof SettingsPatch>>;
 
 /** Fixed AssignAI ceilings over a rolling 24 h, on top of `ai.turnsPerHour`, so no setting can lift spend without bound. */
-export const AI_TURNS_PER_DAY = 150; // per adviser
-export const AI_TURNS_PER_DAY_ALL = 600; // all advisers together
+export const AI_TURNS_PER_DAY = 150; // per person (adviser or lead)
+export const AI_TURNS_PER_DAY_ALL = 600; // everyone together
 
 export const SETTINGS_DEFAULTS: Settings = {
   'auth.allowedEmailDomain': 'umindanao.edu.ph',

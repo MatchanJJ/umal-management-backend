@@ -212,7 +212,7 @@ export function LeadRolesSettings() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm text-muted-foreground">
           A lead role lets a member run part of the work, like a Production Lead staffing their team. Turning a role off takes its powers away from
-          everyone who has it. AssignAI for leads switches on in an upcoming update.
+          everyone who has it. Leads’ AssignAI messages count toward the same daily limit as everyone else’s.
         </p>
         <Button variant="outline" onClick={() => setEditing('new')}>
           <PlusIcon className="size-4" aria-hidden /> New role

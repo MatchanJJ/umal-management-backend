@@ -6,13 +6,13 @@ const PROD = 2;
 const VIDEO = 10;
 const PHOTO = 11;
 const SHOOT = 12;
-// Production Lead: any Production shift; Ambassadors shifts on video shoots, with attendance only there.
+// Production Lead: any Production shift, with AssignAI there; Ambassadors shifts on video shoots, with attendance only there.
 // Two roles may create events: one with video shoots and shoots, one with photoshoots.
 const lead: Powers = {
   staff: false,
   rules: [
-    { teamId: PROD, tagId: null, attendance: false },
-    { teamId: AMB, tagId: VIDEO, attendance: true },
+    { teamId: PROD, tagId: null, attendance: false, assignai: true },
+    { teamId: AMB, tagId: VIDEO, attendance: true, assignai: false },
   ],
   eventTagSets: [[VIDEO, SHOOT], [PHOTO]],
 };
@@ -28,7 +28,7 @@ const event = (tags: number[]) => ({
 
 describe('eventCan', () => {
   it('staff_can_do_everything_on_every_shift', () => {
-    expect(eventCan(STAFF_POWERS, event([]))).toEqual({ edit: true, staffShiftIds: [100, 200, 300], attendanceShiftIds: [100, 200, 300] });
+    expect(eventCan(STAFF_POWERS, event([]))).toEqual({ edit: true, staffShiftIds: [100, 200, 300], attendanceShiftIds: [100, 200, 300], aiShiftIds: [100, 200, 300] });
   });
 
   it('a_null_tag_rule_covers_its_team_on_any_event', () => {
@@ -45,8 +45,13 @@ describe('eventCan', () => {
     expect(eventCan(lead, event([])).attendanceShiftIds).toEqual([]);
   });
 
+  it('assignai_needs_a_covering_rule_from_a_role_with_assignai', () => {
+    expect(eventCan(lead, event([VIDEO])).aiShiftIds).toEqual([200]);
+    expect(eventCan(lead, event([])).aiShiftIds).toEqual([200]);
+  });
+
   it('plain_members_cannot_do_anything', () => {
-    expect(eventCan(NONE, event([VIDEO]))).toEqual({ edit: false, staffShiftIds: [], attendanceShiftIds: [] });
+    expect(eventCan(NONE, event([VIDEO]))).toEqual({ edit: false, staffShiftIds: [], attendanceShiftIds: [], aiShiftIds: [] });
   });
 
   it('a_lead_edits_events_whose_tags_one_role_covers', () => {
@@ -70,7 +75,7 @@ describe('coversTags', () => {
 });
 
 describe('canSee', () => {
-  const can = (staffShiftIds: number[]) => ({ edit: false, staffShiftIds, attendanceShiftIds: [] });
+  const can = (staffShiftIds: number[]) => ({ edit: false, staffShiftIds, attendanceShiftIds: [], aiShiftIds: [] });
   it('members_see_published_and_completed_only', () => {
     expect(['draft', 'published', 'completed', 'cancelled'].filter((status) => canSee(lead, { status, can: can([]) }))).toEqual(['published', 'completed']);
   });

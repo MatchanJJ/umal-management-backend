@@ -77,12 +77,12 @@ describe('lead staffing', () => {
     const ambOnly = await event([], [amb]);
 
     const seen = await json<EventDTO>(call('GET', `/events/${tagged.id}`, undefined, lead));
-    expect(seen.can).toEqual({ edit: false, staffShiftIds: [shiftOf(tagged, amb), shiftOf(tagged, prod)], attendanceShiftIds: [shiftOf(tagged, amb), shiftOf(tagged, prod)] });
+    expect(seen.can).toEqual({ edit: false, staffShiftIds: [shiftOf(tagged, amb), shiftOf(tagged, prod)], attendanceShiftIds: [shiftOf(tagged, amb), shiftOf(tagged, prod)], aiShiftIds: [] });
     expect((await json<EventDTO>(call('GET', `/events/${plain.id}`, undefined, lead))).can.staffShiftIds).toEqual([shiftOf(plain, prod)]);
-    expect((await json<EventDTO>(call('GET', `/events/${plain.id}`, undefined, crew))).can).toEqual({ edit: false, staffShiftIds: [shiftOf(plain, prod)], attendanceShiftIds: [] });
+    expect((await json<EventDTO>(call('GET', `/events/${plain.id}`, undefined, crew))).can).toEqual({ edit: false, staffShiftIds: [shiftOf(plain, prod)], attendanceShiftIds: [], aiShiftIds: [] });
     expect((await call('GET', `/events/${ambOnly.id}`, undefined, lead)).status).toBe(404);
     expect((await call('GET', `/events/${plain.id}`, undefined, member)).status).toBe(404);
-    expect((await json<EventDTO>(call('GET', `/events/${plain.id}`))).can).toEqual({ edit: true, staffShiftIds: plain.shifts.map((s) => s.id), attendanceShiftIds: plain.shifts.map((s) => s.id) });
+    expect((await json<EventDTO>(call('GET', `/events/${plain.id}`))).can).toEqual({ edit: true, staffShiftIds: plain.shifts.map((s) => s.id), attendanceShiftIds: plain.shifts.map((s) => s.id), aiShiftIds: plain.shifts.map((s) => s.id) });
 
     const ids = async (path: string, as: User) => (await json<{ items: EventDTO[] }>(call('GET', path, undefined, as))).items.map((e) => e.id);
     const managed = await ids('/events?manage=1', lead);

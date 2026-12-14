@@ -46,7 +46,7 @@ flowchart TD
 | `/events` | all (members: published/completed only) | List with filters (status, tag), overall staffing progress bars, shift count, tag chips |
 | `/manage` | lead | Events their role can edit or has a shift to staff, drafts included. **New event** when a role has Create and edit events |
 | `/events/new` | adviser, lead with Create and edit events | Create event form with shifts editor. A lead's form offers only their roles' tags and needs one |
-| `/events/view?id=` | all | Event detail. Adviser tabs: **Roster** · **AssignAI** · **Attendance** · **Activity**. Leads: **Roster**, plus **Attendance** if their role marks it, both limited to their shifts. Leads who can edit the event also get Publish, Edit and Cancel |
+| `/events/view?id=` | all | Event detail. Adviser tabs: **Roster** · **AssignAI** · **Attendance** · **Activity**. Leads: **Roster**, plus **AssignAI** and **Attendance** if their role allows them, all limited to their shifts. Leads who can edit the event also get Publish, Edit and Cancel |
 | `/events/edit?id=` | adviser, lead who can edit it | Edit event |
 | `/members` | adviser | Directory with filters (college, year, role, status, schedule submitted) |
 | `/members/view?id=` | adviser | Profile, term stats, teams and lead roles (tick and save; members only), assignment history, role/status actions |
@@ -158,7 +158,7 @@ stateDiagram-v2
 ## 7. AssignAI (core flow)
 
 ### 7.1 Layout
-- **Shift scope bar** across the top (only shown when the event has more than one shift): chips for each shift plus **All shifts**. The default is all shifts that still have open slots. With more than one shift selected, a **Team mode** toggle appears: *Same team for all* / *Different per shift*. The AI can also set it from text like "same 5 people all 3 days".
+- **Shift scope bar** across the top (only shown when the event has more than one shift): chips for each shift plus **All shifts**. The default is all shifts that still have open slots. A lead only gets the shifts their role lets them use AssignAI on. With more than one shift selected, a **Team mode** toggle appears: *Same team for all* / *Different per shift*. The AI can also set it from text like "same 5 people all 3 days".
 - **Desktop:** below the bar, the tab is split into **Chat** (left, 40%) and **Constraints card + Recommendations** (right, 60%).
 - **Mobile:** it's a full-screen sheet with segmented control Chat | Picks; the scope bar scrolls horizontally.
 
@@ -249,7 +249,7 @@ sequenceDiagram
 | Terms | List, create, edit dates, **Activate** (confirm dialog: "Members will be asked to submit schedules for this term") |
 | Teams | Add, rename, turn on/off. Shows active members per team. A turned-off team is hidden from pickers; its members keep it |
 | Tags | Event tags: add, rename, turn on/off. Shows how many events carry each. A turned-off tag is hidden from the event form; events keep it |
-| Roles | Lead roles (e.g. Production Lead): **New role** / edit opens a dialog with the name, **Can staff** rules (team × any event or a tag), switches for marking attendance and using AssignAI on those shifts, and **Create and edit events** with the event tags it covers. Each role shows its rules in a sentence and its active member count; the switch turns it off for everyone. Leads can staff, mark attendance, and create and edit events now; AssignAI comes later (runbook §10) |
+| Roles | Lead roles (e.g. Production Lead): **New role** / edit opens a dialog with the name, **Can staff** rules (team × any event or a tag), switches for marking attendance and using AssignAI on those shifts, and **Create and edit events** with the event tags it covers. Each role shows its rules in a sentence and its active member count; the switch turns it off for everyone. Setup steps: runbook §10 |
 | Colleges & Courses | Table with code, name, active; course sub-table per college |
 | Scoring | Weights for load, recency and reliability (0–10, step 0.5), the load unit in hours (default 4), and a live preview of the top 10 for a chosen upcoming shift |
 | AI | Turns per hour per user, provider status (last error, p50 latency from `ai_turns`) |

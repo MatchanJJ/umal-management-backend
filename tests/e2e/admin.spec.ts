@@ -148,7 +148,7 @@ test('catalog_adds_a_college_and_course_and_deactivates_it', async ({ page }) =>
 test('ai_and_general_settings_validate_then_save', async ({ page }) => {
   await page.goto('/settings/');
   await page.getByRole('tab', { name: 'AI' }).click();
-  const turns = page.getByLabel('Chat turns per hour, per adviser');
+  const turns = page.getByLabel('Chat turns per hour, per person');
   await turns.fill('101');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('alert').filter({ hasText: /100/ })).toBeVisible();

@@ -115,3 +115,48 @@ test('a_lead_creates_publishes_and_edits_an_event_with_their_tag', async ({ page
   await audit(lead, '/events/new/');
   if (process.env.SHOTS) await lead.screenshot({ path: `${process.env.SHOTS}/lead-new-event.png`, fullPage: true });
 });
+
+test('a_lead_uses_assignai_on_their_teams_shifts', async ({ page, browser }) => {
+  await signInAs(page, email('e2e.leadai.adviser'), 'adviser', 'Adviser');
+  await ensureTerm(page);
+  const teams = (await (await page.request.get('/api/teams')).json()) as { id: number; name: string }[];
+  const [amb, prod] = ['Ambassadors', 'Production'].map((n) => teams.find((t) => t.name === n)!.id);
+  const role = await page.request.post('/api/lead-roles', { data: { name: `Crew AI Lead ${runId}`, canAssignai: true, staffing: [{ teamId: prod, tagId: null }] } });
+  expect(role.status(), await role.text()).toBe(201);
+  // Fresh Production members (test login: female, CCE, schedule submitted), free on this run's date.
+  for (const n of ['one', 'two']) await apiAs(email(`e2e.leadai.${n}`), 'member', `Cam${n}${runId}`, ['Production']);
+  const lead = await userPage(browser, email('e2e.leadai'), { firstName: `Lux${runId}` });
+  const leadId = ((await (await lead.request.get('/api/me')).json()) as { member: { id: number } }).member.id;
+  expect((await page.request.put(`/api/members/${leadId}/lead-roles`, { data: { roleIds: [((await role.json()) as { id: number }).id] } })).status()).toBe(200);
+
+  const ev = await apiEvent(page, {
+    title: `Launch ${runId}`,
+    shifts: [
+      { label: 'Desk', startAt: '2027-08-10T08:00', endAt: '2027-08-10T12:00', requiredVolunteers: 2, teamId: amb },
+      { label: 'Camera', startAt: '2027-08-10T08:00', endAt: '2027-08-10T12:00', requiredVolunteers: 2, teamId: prod },
+    ],
+  });
+
+  // Only the Production shift is theirs, so AssignAI works on Camera alone (no shift chips to pick from).
+  await lead.goto(`/events/view/?id=${ev.id}`);
+  await lead.getByRole('tab', { name: 'AssignAI' }).click();
+  await expect(lead.getByRole('button', { name: 'All shifts' })).toHaveCount(0);
+  await lead.getByLabel('Message AssignAI').fill('need 2 girls from CCE');
+  await lead.getByLabel('Message AssignAI').press('Enter');
+  await expect(lead.getByLabel('AssignAI is thinking')).toHaveCount(0);
+  const picks = lead.getByRole('region', { name: 'Recommendations' });
+  await expect(picks.getByRole('button', { name: /^Remove .* from the picks$/ })).toHaveCount(2);
+  // Changed constraint cells pulse for 2 s; axe would read their contrast mid-fade.
+  await lead.waitForFunction(() => document.getAnimations().length === 0);
+  await audit(lead, '', false);
+  if (process.env.SHOTS) await lead.screenshot({ path: `${process.env.SHOTS}/lead-assignai.png`, fullPage: true });
+
+  await picks.getByRole('button', { name: 'Approve 2' }).click();
+  await lead.getByRole('dialog').getByRole('button', { name: 'Approve 2' }).click();
+  await expect(lead.getByText('2 assignments across 1 shift')).toBeVisible();
+  const roster = (await (await page.request.get(`/api/events/${ev.id}/roster`)).json()) as { shifts: { label: string; assignments: unknown[] }[] };
+  expect(roster.shifts.map((s) => [s.label, s.assignments.length])).toEqual([
+    ['Desk', 0],
+    ['Camera', 2],
+  ]);
+});
