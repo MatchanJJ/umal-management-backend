@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useCatalog, useMembers } from '@/lib/api';
+import { useCatalog, useMembers, useTeams } from '@/lib/api';
 import type { MemberListQuery } from '../../../shared/api';
 import { isStaff, ROLE_LABEL, ROLES } from '../../../shared/enums';
 
@@ -48,6 +48,7 @@ function Directory() {
   const [filters, setFilters] = useState<Filters>({ status: 'active', schedule: params.get('schedule') === 'missing' ? 'missing' : undefined });
   const [page, setPage] = useState(1);
   const catalog = useCatalog();
+  const teams = useTeams();
   const { data, isLoading, isError, error } = useMembers({ ...filters, search: search.trim() || undefined, page });
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
   const set = (patch: Partial<Filters>) => {
@@ -72,6 +73,13 @@ function Directory() {
             }}
           />
         </div>
+        <FilterSelect
+          id="f-team"
+          label="Team"
+          value={filters.team}
+          options={[...(teams.data ?? []).map((t): [string, string] => [String(t.id), t.name]), ['none', 'No team']]}
+          onChange={(v) => set({ team: v === undefined || v === 'none' ? v : Number(v) })}
+        />
         <FilterSelect id="f-college" label="College" value={filters.college} options={(catalog.data?.colleges ?? []).map((c) => [c.code, c.code])} onChange={(v) => set({ college: v })} />
         <FilterSelect id="f-year" label="Year" value={filters.yearLevel} options={[1, 2, 3, 4, 5].map((y) => [String(y), `Year ${y}`])} onChange={(v) => set({ yearLevel: v ? Number(v) : undefined })} />
         <FilterSelect id="f-role" label="Role" value={filters.role} options={ROLES.map((r) => [r, ROLE_LABEL[r]])} onChange={(v) => set({ role: v as Filters['role'] })} />
@@ -104,6 +112,7 @@ function Directory() {
                 <TableHead>Student no.</TableHead>
                 <TableHead>College</TableHead>
                 <TableHead>Year</TableHead>
+                <TableHead>Team</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Schedule</TableHead>
               </TableRow>
@@ -121,13 +130,14 @@ function Directory() {
                   <TableCell className="tabular-nums">{m.studentNumber ?? '—'}</TableCell>
                   <TableCell>{m.collegeCode ?? '—'}</TableCell>
                   <TableCell>{m.yearLevel ?? '—'}</TableCell>
+                  <TableCell>{m.teams.join(', ') || '—'}</TableCell>
                   <TableCell>{isStaff(m.role) ? <Badge>{ROLE_LABEL[m.role]}</Badge> : 'Member'}</TableCell>
                   <TableCell>{!m.onboarded ? 'Not onboarded' : m.scheduleSubmitted ? 'Submitted' : <span className="text-destructive">Missing</span>}</TableCell>
                 </TableRow>
               ))}
               {!data.items.length && (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-6 text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="py-6 text-center text-muted-foreground">
                     No members match these filters.
                   </TableCell>
                 </TableRow>

@@ -12,6 +12,7 @@ import { catalog } from './routes/catalog';
 import { events } from './routes/events';
 import { me } from './routes/me';
 import { members } from './routes/members';
+import { teams } from './routes/teams';
 import { reports } from './routes/reports';
 import { settings } from './routes/settings';
 import { terms } from './routes/terms';
@@ -40,6 +41,7 @@ export const routes = app
   .route('/access-requests', accessRequests)
   .route('/catalog', catalog)
   .route('/members', members)
+  .route('/teams', teams)
   .route('/events', events)
   .route('/events', attendance)
   .route('/assignments', assignments)

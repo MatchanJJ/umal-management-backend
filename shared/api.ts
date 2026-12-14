@@ -1,6 +1,6 @@
 // API response shapes shared by the client and server.
 import { z } from 'zod';
-import { ACCESS_STATUS, AUDIT_ACTIONS, MEMBER_STATUS, ROLES, type AccessStatus, type AuditAction, type MemberStatus, type Role } from './enums';
+import { ACCESS_STATUS, AUDIT_ACTIONS, ENTITY_TYPES, MEMBER_STATUS, ROLES, type AccessStatus, type AuditAction, type MemberStatus, type Role } from './enums';
 
 export type MemberDTO = {
   id: number;
@@ -53,13 +53,16 @@ export const Pagination = z.object({
 export const AccessListQuery = Pagination.extend({ status: z.enum(ACCESS_STATUS).optional() });
 
 /** Raw strings; the server trims, lower-cases, dedupes and reports invalid ones. */
+/** Teams a new member joins (ignored for staff). Unknown or inactive team ids are dropped. */
+const TeamIds = z.array(z.number().int().positive()).max(20);
 export const BulkAccessInput = z.object({
   emails: z.array(z.string().max(320)).min(1).max(500),
   role: z.enum(ROLES),
+  teamIds: TeamIds.default([]),
 });
 export type BulkAccessResult = { created: number; alreadyApproved: number; invalid: string[] };
 
-export const ApproveInput = z.object({ role: z.enum(ROLES) });
+export const ApproveInput = z.object({ role: z.enum(ROLES), teamIds: TeamIds.default([]) });
 export const RejectInput = z.object({ note: z.string().trim().max(500).optional() });
 
 export type AccessRequestDTO = {
@@ -86,6 +89,7 @@ export const MemberListQuery = Pagination.extend({
   // 'due': inactive members kept past the privacy notice's retention period, ready to erase.
   status: z.enum([...MEMBER_STATUS, 'due']).optional(),
   schedule: z.enum(['submitted', 'missing']).optional(), // for the active term
+  team: z.union([z.literal('none'), z.coerce.number().int().positive()]).optional(),
 });
 export type MemberListQuery = z.infer<typeof MemberListQuery>;
 
@@ -111,6 +115,7 @@ export type MemberListItem = {
   yearLevel: number | null;
   onboarded: boolean;
   scheduleSubmitted: boolean;
+  teams: string[]; // team names
 };
 
 export type MemberStats = { hours: number; shifts: number; attended: number; noShow: number; excused: number };
@@ -123,13 +128,21 @@ export type MemberDetail = {
   scheduleSubmitted: boolean;
   stats: MemberStats; // active term
   assignments: MemberHistoryItem[]; // newest first
+  teams: TeamRef[];
 };
+
+export type TeamRef = { id: number; name: string };
+export type TeamDTO = TeamRef & { active: boolean; memberCount: number };
+const teamName = z.string().trim().min(1).max(60);
+export const TeamInput = z.object({ name: teamName }).strict();
+export const TeamPatch = z.object({ name: teamName, active: z.boolean() }).partial().strict();
+export const MemberTeamsInput = z.object({ teamIds: TeamIds }).strict();
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 export const AuditQuery = Pagination.extend({
   actor: z.coerce.number().int().positive().optional(),
   action: z.enum(AUDIT_ACTIONS).optional(),
-  entityType: z.enum(['event', 'assignment', 'member', 'access_request', 'term', 'settings', 'catalog']).optional(),
+  entityType: z.enum(ENTITY_TYPES).optional(),
   from: isoDay.optional(), // Asia/Manila dates, inclusive
   to: isoDay.optional(),
   eventId: z.coerce.number().int().positive().optional(), // the event and its assignments (Activity tab)

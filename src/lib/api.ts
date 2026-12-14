@@ -17,6 +17,8 @@ import type {
   MemberListQuery,
   MemberPatch,
   Paged,
+  TeamDTO,
+  TeamRef,
   TermDTO,
 } from '../../shared/api';
 import type { CatalogResponse, OnboardingInput, ProfileInput } from '../../shared/profile';
@@ -104,9 +106,9 @@ function useInvalidateAccess() {
 export function useApproveAccess() {
   const invalidate = useInvalidateAccess();
   return useMutation({
-    mutationFn: async ({ id, role }: { id: number; role: Role }) =>
+    mutationFn: async ({ id, role, teamIds = [] }: { id: number; role: Role; teamIds?: number[] }) =>
       unwrap<AccessRequestDTO>(
-        await client.api['access-requests'][':id'].approve.$post({ param: { id: String(id) }, json: { role } }),
+        await client.api['access-requests'][':id'].approve.$post({ param: { id: String(id) }, json: { role, teamIds } }),
       ),
     onSuccess: invalidate,
   });
@@ -253,6 +255,37 @@ export function useEraseMember(id: number) {
       unwrap<MemberDTO>(await client.api.members[':id'].erase.$post({ param: { id: String(id) }, json: { confirmEmail } })),
     // Erasing deactivates first, which frees future shifts.
     onSettled: () => Promise.all(['member', 'members', 'events', 'event', 'roster', 'dashboard'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  });
+}
+
+export function useTeams(all = false) {
+  return useQuery({
+    queryKey: ['teams', all],
+    queryFn: async () => unwrap<TeamDTO[]>(await client.api.teams.$get({ query: all ? { all: '1' } : {} })),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useSaveTeam() {
+  // Renames show up in member lists and profiles too.
+  const onSuccess = useInvalidate(['teams'], ['members'], ['member']);
+  return useMutation({
+    mutationFn: async ({ id, ...json }: { id?: number; name?: string; active?: boolean }) =>
+      unwrap<TeamDTO>(
+        id
+          ? await client.api.teams[':id'].$patch({ param: { id: String(id) }, json })
+          : await client.api.teams.$post({ json: json as { name: string } }),
+      ),
+    onSuccess,
+  });
+}
+
+export function useSetMemberTeams(id: number) {
+  const onSuccess = useInvalidate(['member'], ['members'], ['teams']);
+  return useMutation({
+    mutationFn: async (teamIds: number[]) =>
+      unwrap<TeamRef[]>(await client.api.members[':id'].teams.$put({ param: { id: String(id) }, json: { teamIds } })),
+    onSuccess,
   });
 }
 

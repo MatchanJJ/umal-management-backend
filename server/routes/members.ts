@@ -1,13 +1,23 @@
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { EraseMemberInput, MemberListQuery, MemberPatch, type MemberDetail, type MemberHistoryItem, type MemberListItem, type MemberStats } from '../../shared/api';
+import {
+  EraseMemberInput,
+  MemberListQuery,
+  MemberPatch,
+  MemberTeamsInput,
+  type MemberDetail,
+  type MemberHistoryItem,
+  type MemberListItem,
+  type MemberStats,
+  type TeamRef,
+} from '../../shared/api';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { AppEnv } from '../env';
 import { apiError } from '../errors';
 import { requireStaff } from '../middleware/auth';
-import { eraseMember, updateMember } from '../services/members';
+import { eraseMember, setMemberTeams, updateMember } from '../services/members';
 import { validate } from '../validate';
 import { toMemberDTO } from './me';
 
@@ -41,22 +51,28 @@ export const members = new Hono<AppEnv>()
       where.push(`m.role = 'member' AND m.status = 'inactive' AND m.erased_at IS NULL AND m.updated_at < ${p(cutoff)}`);
     } else if (q.status) where.push(`m.status = ${p(q.status)}`);
     if (q.schedule) where.push(q.schedule === 'submitted' ? submitted : `NOT ${submitted}`);
+    if (q.team === 'none') where.push(`NOT EXISTS (SELECT 1 FROM team_members tm WHERE tm.member_id = m.id)`);
+    else if (q.team) where.push(`EXISTS (SELECT 1 FROM team_members tm WHERE tm.member_id = m.id AND tm.team_id = ${p(q.team)})`);
     const from = `FROM members m LEFT JOIN colleges c ON c.id = m.college_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`;
 
     const [rows, count] = await D.batch([
       D.prepare(
         `SELECT m.id, ${NAME} AS name, m.email, m.student_number AS studentNumber, m.role, m.status, c.code AS collegeCode, m.year_level AS yearLevel,
-                m.onboarded_at IS NOT NULL AS onboarded, ${submitted} AS scheduleSubmitted
+                m.onboarded_at IS NOT NULL AS onboarded, ${submitted} AS scheduleSubmitted,
+                (SELECT json_group_array(t.name) FROM (SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.member_id = m.id ORDER BY t.name) t) AS teams
          ${from} ORDER BY m.last_name IS NULL, m.last_name COLLATE NOCASE, m.first_name COLLATE NOCASE, m.email
          LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}`, // validated integers
       ).bind(...binds),
       // Same bindings, so the count selects the schedule flag too (D1 rejects unused parameters).
       D.prepare(`SELECT COUNT(*) AS n FROM (SELECT ${submitted} ${from})`).bind(...binds),
     ]);
-    const items = (rows.results as (Omit<MemberListItem, 'onboarded' | 'scheduleSubmitted'> & { onboarded: number; scheduleSubmitted: number })[]).map((r) => ({
+    const items = (
+      rows.results as (Omit<MemberListItem, 'onboarded' | 'scheduleSubmitted' | 'teams'> & { onboarded: number; scheduleSubmitted: number; teams: string })[]
+    ).map((r) => ({
       ...r,
       onboarded: r.onboarded === 1,
       scheduleSubmitted: r.scheduleSubmitted === 1,
+      teams: JSON.parse(r.teams) as string[],
     }));
     return c.json({ items, total: (count.results[0] as { n: number }).n });
   })
@@ -71,7 +87,7 @@ export const members = new Hono<AppEnv>()
     ]);
     if (!m) return apiError(c, 404, 'NOT_FOUND', 'Member not found');
     const termId = term?.id ?? 0;
-    const [names, stats, history] = await D.batch([
+    const [names, stats, history, teams] = await D.batch([
       D.prepare(
         `SELECT (SELECT code FROM colleges WHERE id = ?1) AS collegeCode, (SELECT name FROM courses WHERE id = ?2) AS courseName,
                 EXISTS (SELECT 1 FROM class_schedules WHERE member_id = ?3 AND term_id = ?4) AS scheduleSubmitted`,
@@ -89,6 +105,7 @@ export const members = new Hono<AppEnv>()
          FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN events e ON e.id = a.event_id
          WHERE a.member_id = ?1 ORDER BY s.start_at DESC LIMIT 100`,
       ).bind(id),
+      D.prepare(`SELECT t.id, t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.member_id = ?1 ORDER BY t.name`).bind(id),
     ]);
     const n = names.results[0] as { collegeCode: string | null; courseName: string | null; scheduleSubmitted: number };
     const st = stats.results[0] as MemberStats;
@@ -100,6 +117,7 @@ export const members = new Hono<AppEnv>()
       scheduleSubmitted: n.scheduleSubmitted === 1,
       stats: { ...st, hours: Math.round(st.hours * 100) / 100 },
       assignments: history.results as MemberHistoryItem[],
+      teams: teams.results as TeamRef[],
     };
     return c.json(body);
   })
@@ -107,6 +125,10 @@ export const members = new Hono<AppEnv>()
   .patch('/:id', validate('param', IdParam), validate('json', MemberPatch), async (c) => {
     const r = await updateMember(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, c.req.valid('json'));
     return r.ok ? c.json(r.member) : apiError(c, r.status, r.code, r.message);
+  })
+  .put('/:id/teams', validate('param', IdParam), validate('json', MemberTeamsInput), async (c) => {
+    const r = await setMemberTeams(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, c.req.valid('json').teamIds);
+    return r.ok ? c.json(r.teams) : apiError(c, r.status, r.code, r.message);
   })
   // RA 10173 erasure on request: irreversible, so the adviser retypes the member's email.
   .post('/:id/erase', validate('param', IdParam), validate('json', EraseMemberInput), async (c) => {

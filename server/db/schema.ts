@@ -6,6 +6,7 @@ import {
   customType,
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   unique,
@@ -91,6 +92,8 @@ export const accessRequests = sqliteTable(
     decidedBy: integer('decided_by').references((): AnySQLiteColumn => members.id),
     decidedAt: text('decided_at'),
     note: text('note'),
+    /** Teams to join when the member row is created on approval (JSON array of team ids). */
+    teamIdsJson: text('team_ids_json'),
     createdAt: text('created_at').notNull(),
   },
   (t) => [
@@ -141,6 +144,28 @@ export const members = sqliteTable(
     index('members_role_status').on(t.role, t.status),
     index('members_college').on(t.collegeId),
   ],
+);
+
+// ── Teams ─────────────────────────────────────────────────────────────────
+// Managed by staff in Settings (Ambassadors, Production, …). A member can be in several teams.
+export const teams = sqliteTable('teams', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: textNocase('name').notNull().unique(),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+});
+
+export const teamMembers = sqliteTable(
+  'team_members',
+  {
+    teamId: integer('team_id')
+      .notNull()
+      .references(() => teams.id),
+    memberId: integer('member_id')
+      .notNull()
+      .references(() => members.id),
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.memberId] }), index('team_members_member').on(t.memberId)],
 );
 
 // ── Schedules & availability ──────────────────────────────────────────────

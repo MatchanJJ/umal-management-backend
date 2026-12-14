@@ -23,6 +23,8 @@ export type SignInOpts = {
   privacyAck?: boolean;
   status?: 'active' | 'inactive';
   email?: string;
+  /** Team names joined on approval, like a real approval does (default: Ambassadors for members). */
+  teams?: string[];
 };
 
 /**
@@ -35,9 +37,10 @@ export async function signIn(env: Env, opts: SignInOpts = {}) {
   const now = new Date().toISOString();
   if (access !== 'pending') {
     await env.DB.prepare(
-      `INSERT INTO access_requests (email, status, role, source, created_at) VALUES (?1, ?2, ?3, 'bulk', ?4)`,
+      `INSERT INTO access_requests (email, status, role, source, created_at, team_ids_json)
+       VALUES (?1, ?2, ?3, 'bulk', ?4, (SELECT json_group_array(id) FROM teams WHERE name IN (SELECT value FROM json_each(?5))))`,
     )
-      .bind(email, access, role, now)
+      .bind(email, access, role, now, JSON.stringify(opts.teams ?? (role === 'member' ? ['Ambassadors'] : [])))
       .run();
   }
   const test = await testHelpers(env);

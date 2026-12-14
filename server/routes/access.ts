@@ -69,7 +69,8 @@ export const accessRequests = new Hono<AppEnv>()
   })
 
   .post('/bulk', validate('json', BulkAccessInput), async (c) => {
-    const { emails, role } = c.req.valid('json');
+    const { emails, role, teamIds } = c.req.valid('json');
+    const teamIdsJson = role === 'member' ? JSON.stringify(teamIds) : null;
     const actor = c.get('member')!;
     const refused = adminGuard(actor.role, null, role);
     if (refused) return apiError(c, 403, 'FORBIDDEN', refused);
@@ -94,13 +95,13 @@ export const accessRequests = new Hono<AppEnv>()
       const writes = toApprove.map((email) =>
         db
           .insert(ar)
-          .values({ email, status: 'approved', role, source: 'bulk', decidedBy: actor.id, decidedAt: now, createdAt: now })
+          .values({ email, status: 'approved', role, teamIdsJson, source: 'bulk', decidedBy: actor.id, decidedAt: now, createdAt: now })
           .onConflictDoUpdate({
             target: ar.email,
-            set: { status: 'approved', role, decidedBy: actor.id, decidedAt: now, note: null },
+            set: { status: 'approved', role, teamIdsJson, decidedBy: actor.id, decidedAt: now, note: null },
           }),
       );
-      await db.batch([auditInsert(db, actor.id, 'access.bulk_approve', 'access_request', null, { role, ...result }), ...writes]);
+      await db.batch([auditInsert(db, actor.id, 'access.bulk_approve', 'access_request', null, { role, teamIds, ...result }), ...writes]);
       // Users who already signed in (were pending) get their member row now. Best effort: the approvals are committed, and
       // anyone this misses (a long list can hit D1's per-request query limit) gets their row on their next /api/me.
       try {
@@ -114,7 +115,8 @@ export const accessRequests = new Hono<AppEnv>()
 
   .post('/:id/approve', validate('param', IdParam), validate('json', ApproveInput), async (c) => {
     const { id } = c.req.valid('param');
-    const { role } = c.req.valid('json');
+    const { role, teamIds } = c.req.valid('json');
+    const teamIdsJson = role === 'member' ? JSON.stringify(teamIds) : null;
     const actor = c.get('member')!;
     const db = getDb(c.env);
     const req = await db.select().from(ar).where(eq(ar.id, id)).get();
@@ -124,11 +126,11 @@ export const accessRequests = new Hono<AppEnv>()
 
     const now = new Date().toISOString();
     await db.batch([
-      db.update(ar).set({ status: 'approved', role, decidedBy: actor.id, decidedAt: now }).where(eq(ar.id, id)),
-      auditInsert(db, actor.id, 'access.approve', 'access_request', id, { email: req.email, role, from: req.status }),
+      db.update(ar).set({ status: 'approved', role, teamIdsJson, decidedBy: actor.id, decidedAt: now }).where(eq(ar.id, id)),
+      auditInsert(db, actor.id, 'access.approve', 'access_request', id, { email: req.email, role, teamIds, from: req.status }),
     ]);
     await ensureMember(db, req.email, role);
-    return c.json(toDTO({ ...req, status: 'approved', role, decidedBy: actor.id, decidedAt: now }));
+    return c.json(toDTO({ ...req, status: 'approved', role, teamIdsJson, decidedBy: actor.id, decidedAt: now }));
   })
 
   .post('/:id/reject', validate('param', IdParam), validate('json', RejectInput), async (c) => {

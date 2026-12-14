@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { AdviserShell } from '@/components/layout/AdviserShell';
 import { AppGate } from '@/components/layout/AppGate';
 import { AssignmentStatus } from '@/components/member/AssignmentStatus';
+import { MemberTeams } from '@/components/members/MemberTeams';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -152,6 +153,8 @@ function Profile({ viewer }: { viewer: { id: number; role: Role } }) {
           <Stat label="Excused" value={data.stats.excused} />
         </dl>
       </section>
+
+      {m.role === 'member' && <MemberTeams key={data.teams.map((t) => t.id).join()} memberId={m.id} current={data.teams} readOnly={!!m.erasedAt} />}
 
       <section aria-labelledby="profile-title" className="space-y-2">
         <h3 id="profile-title" className="font-semibold">

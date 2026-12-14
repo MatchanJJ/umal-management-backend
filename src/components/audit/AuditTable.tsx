@@ -11,9 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAudit } from '@/lib/api';
 import { stampManila } from '@/lib/format';
 import type { AuditItem, AuditQuery } from '../../../shared/api';
-import { AUDIT_ACTIONS } from '../../../shared/enums';
+import { AUDIT_ACTIONS, ENTITY_TYPES } from '../../../shared/enums';
 
-const ENTITY_TYPES = ['event', 'assignment', 'member', 'access_request', 'term', 'settings', 'catalog'] as const;
 const ALL = 'all';
 const PAGE_SIZE = 25;
 

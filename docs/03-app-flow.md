@@ -48,11 +48,11 @@ flowchart TD
 | `/events/view?id=` | all | Event detail. Adviser tabs: **Roster** · **AssignAI** · **Attendance** · **Activity** |
 | `/events/edit?id=` | adviser | Edit event |
 | `/members` | adviser | Directory with filters (college, year, role, status, schedule submitted) |
-| `/members/view?id=` | adviser | Profile, term stats, assignment history, role/status actions |
+| `/members/view?id=` | adviser | Profile, term stats, teams (tick and save), assignment history, role/status actions |
 | `/access` | adviser | Access queue: Pending · Approved · Rejected · **Bulk pre-approve** |
 | `/reports/fairness` | adviser | Term selector, metrics, distribution chart, never-assigned list, CSV |
 | `/audit` | adviser | Filterable log |
-| `/settings` | adviser | General · Terms · Colleges & Courses · Scoring · AI |
+| `/settings` | adviser | General · Terms · Teams · Colleges & Courses · Scoring · AI |
 
 **Navigation**
 - **Advisers:** left sidebar (desktop) or bottom sheet menu (mobile) with Dashboard, Events, Members, Access (badge = pending count), Reports, Audit, Settings.
@@ -79,8 +79,8 @@ sequenceDiagram
     API->>API: insert access_request(pending)
     API-->>W: session, accessStatus=pending
     W->>U: /access/pending
-    O->>W: /access → Approve as Member
-    W->>API: POST /access-requests/:id/approve {role}
+    O->>W: /access → pick team (default Ambassadors) → Approve as Member
+    W->>API: POST /access-requests/:id/approve {role, teamIds}
     Note over U,W: Next visit → gate sends U to /onboarding
   end
   U->>W: Onboarding step 1 (name, student no., gender, batch year, height, T-shirt)
@@ -242,6 +242,7 @@ sequenceDiagram
 |---|---|
 | General | Allowed email domain (default `umindanao.edu.ph`; blank = any), `assignment.requireSchedule`, school-year start month (default 8 = August) |
 | Terms | List, create, edit dates, **Activate** (confirm dialog: "Members will be asked to submit schedules for this term") |
+| Teams | Add, rename, turn on/off. Shows active members per team. A turned-off team is hidden from pickers; its members keep it |
 | Colleges & Courses | Table with code, name, active; course sub-table per college |
 | Scoring | Weights for load, recency and reliability (0–10, step 0.5), the load unit in hours (default 4), and a live preview of the top 10 for a chosen upcoming shift |
 | AI | Turns per hour per user, provider status (last error, p50 latency from `ai_turns`) |
