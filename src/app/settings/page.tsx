@@ -6,6 +6,7 @@ import { AiSettings } from '@/components/settings/AiSettings';
 import { CatalogSettings } from '@/components/settings/CatalogSettings';
 import { GeneralSettings } from '@/components/settings/GeneralSettings';
 import { ScoringSettings } from '@/components/settings/ScoringSettings';
+import { TagsSettings } from '@/components/settings/TagsSettings';
 import { TeamsSettings } from '@/components/settings/TeamsSettings';
 import { TermsSettings } from '@/components/settings/TermsSettings';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -21,6 +22,7 @@ export default function SettingsPage() {
               <TabsTrigger value="general">General</TabsTrigger>
               <TabsTrigger value="terms">Terms</TabsTrigger>
               <TabsTrigger value="teams">Teams</TabsTrigger>
+              <TabsTrigger value="tags">Tags</TabsTrigger>
               <TabsTrigger value="catalog">Colleges &amp; Courses</TabsTrigger>
               <TabsTrigger value="scoring">Scoring</TabsTrigger>
               <TabsTrigger value="ai">AI</TabsTrigger>
@@ -33,6 +35,9 @@ export default function SettingsPage() {
             </TabsContent>
             <TabsContent value="teams">
               <TeamsSettings />
+            </TabsContent>
+            <TabsContent value="tags">
+              <TagsSettings />
             </TabsContent>
             <TabsContent value="catalog">
               <CatalogSettings />

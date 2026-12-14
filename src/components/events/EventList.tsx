@@ -2,10 +2,11 @@
 
 import { CalendarDaysIcon, MapPinIcon } from 'lucide-react';
 import Link from 'next/link';
+import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { shiftWhen } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { EventDTO } from '../../../shared/events';
+import type { EventDTO, TagRef } from '../../../shared/events';
 import { StaffingBar } from './StaffingBar';
 import { StatusBadge } from './StatusBadge';
 
@@ -19,12 +20,26 @@ export function eventSpan(e: Pick<EventDTO, 'startAt' | 'endAt' | 'shifts'>): st
   return n === 1 ? when : `${when} · ${n} shifts`;
 }
 
-export function EventList({ events, loading }: { events: EventDTO[] | undefined; loading: boolean }) {
+/** An event's tags as chips; nothing when it has none. */
+export function TagChips({ tags }: { tags: TagRef[] }) {
+  if (!tags.length) return null;
+  return (
+    <ul aria-label="Tags" className="flex flex-wrap gap-1">
+      {tags.map((t) => (
+        <li key={t.id}>
+          <Badge variant="secondary">{t.name}</Badge>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function EventList({ events, loading, empty = 'No events yet.' }: { events: EventDTO[] | undefined; loading: boolean; empty?: string }) {
   if (loading) return <Skeleton className="h-48" />;
   if (!events?.length) {
     return (
       <div className="flex items-center gap-3 rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-        <CalendarDaysIcon className="size-5 text-primary" aria-hidden /> No events yet.
+        <CalendarDaysIcon className="size-5 text-primary" aria-hidden /> {empty}
       </div>
     );
   }
@@ -51,6 +66,7 @@ export function EventList({ events, loading }: { events: EventDTO[] | undefined;
                   </span>
                 )}
               </p>
+              <TagChips tags={e.tags} />
               <StaffingBar filled={filled} required={required} />
             </Link>
           </li>

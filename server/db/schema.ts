@@ -293,6 +293,28 @@ export const shifts = sqliteTable(
   ],
 );
 
+// ── Event tags ────────────────────────────────────────────────────────────
+// Managed by staff in Settings (Video shoot, Photoshoot, …). An event can carry several.
+export const eventTags = sqliteTable('event_tags', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: textNocase('name').notNull().unique(),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+});
+
+export const eventTagLinks = sqliteTable(
+  'event_tag_links',
+  {
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id),
+    tagId: integer('tag_id')
+      .notNull()
+      .references(() => eventTags.id),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.tagId] }), index('event_tag_links_tag').on(t.tagId)],
+);
+
 export const aiSessions = sqliteTable(
   'ai_sessions',
   {

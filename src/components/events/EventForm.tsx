@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { defaultTeam } from '@/components/access/TeamSelect';
-import { ApiError, useCreateEvent, useDailyShifts, usePatchEvent, useTeams } from '@/lib/api';
+import { ApiError, useCreateEvent, useDailyShifts, usePatchEvent, useTags, useTeams } from '@/lib/api';
 import { client } from '@/lib/api';
 import type { EventDTO } from '../../../shared/events';
 import { emptyShifts, ShiftsEditor, withTeam, type CustomShift, type ShiftsValue } from './ShiftsEditor';
@@ -28,6 +28,10 @@ export function EventForm({ event }: { event?: EventDTO }) {
   const [title, setTitle] = useState(event?.title ?? '');
   const [venue, setVenue] = useState(event?.venue ?? '');
   const [description, setDescription] = useState(event?.description ?? '');
+  const activeTags = useTags();
+  const [tagIds, setTagIds] = useState(() => event?.tags.map((t) => t.id) ?? []);
+  // Tags that are on, plus any turned-off tag the event still has (so it can be removed).
+  const tagOptions = [...(activeTags.data ?? []), ...(event?.tags ?? []).filter((t) => !activeTags.data?.some((a) => a.id === t.id))];
   const [picked, setShifts] = useState<ShiftsValue>(() => {
     if (!event) return emptyShifts();
     // Switching an event to Daily block keeps its first shift's team.
@@ -45,7 +49,7 @@ export function EventForm({ event }: { event?: EventDTO }) {
     setError(null);
     const teamless = { single: [shifts.single], daily: [shifts.daily], custom: shifts.custom }[shifts.mode].some((s) => s.teamId === null);
     if (teamless) return setError('Add a team in Settings → Teams first.');
-    const details = { title: title.trim(), venue: venue.trim() || null, description: description.trim() || null };
+    const details = { title: title.trim(), venue: venue.trim() || null, description: description.trim() || null, tagIds };
     try {
       if (!event) {
         // Daily: create with the first day as a single block, then expand with the daily helper.
@@ -106,6 +110,23 @@ export function EventForm({ event }: { event?: EventDTO }) {
           <Label htmlFor="ev-desc">Description</Label>
           <Textarea id="ev-desc" maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </div>
+        <fieldset className="space-y-1.5 sm:col-span-2">
+          <legend className="text-sm font-medium">Tags</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-1">
+            {tagOptions.map((t) => (
+              <label key={t.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={tagIds.includes(t.id)}
+                  onChange={(e) => setTagIds((ids) => (e.target.checked ? [...ids, t.id] : ids.filter((id) => id !== t.id)))}
+                />
+                {t.name}
+              </label>
+            ))}
+            {activeTags.data && !tagOptions.length && <p className="text-sm text-muted-foreground">No tags yet. Add them in Settings → Tags.</p>}
+          </div>
+        </fieldset>
       </div>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Schedule</h2>

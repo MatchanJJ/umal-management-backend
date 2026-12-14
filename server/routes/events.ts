@@ -12,6 +12,7 @@ import {
   type EventDTO,
   type ShiftDTO,
   type ShiftInput,
+  type TagRef,
 } from '../../shared/events';
 import { getDb } from '../db/client';
 import { averageHours, checkEligibility, daysBetween, scoreCandidate } from '../engine';
@@ -43,7 +44,7 @@ const CandidatesQuery = z.object({
     .optional(),
 });
 type NewShift = Omit<ShiftInput, 'id'>;
-type EventRow = Omit<EventDTO, 'shifts'>;
+type EventRow = Omit<EventDTO, 'shifts' | 'tags'>;
 
 const EVENT_COLS = `id, term_id AS termId, title, description, venue, start_at AS startAt, end_at AS endAt, status, cancel_reason AS cancelReason, version`;
 const SHIFT_COLS = `s.id, s.event_id AS eventId, s.label, s.start_at AS startAt, s.end_at AS endAt, s.required_volunteers AS requiredVolunteers, s.position,
@@ -54,11 +55,15 @@ async function readEvents(D: D1Database, where: string, binds: unknown[]): Promi
   const events = (await D.prepare(`SELECT ${EVENT_COLS} FROM events WHERE ${where} ORDER BY start_at`).bind(...binds).all<EventRow>()).results;
   if (!events.length) return [];
   const ids = JSON.stringify(events.map((e) => e.id));
-  const shifts = (
-    await D.prepare(`SELECT ${SHIFT_COLS} FROM shifts s WHERE s.active = 1 AND s.event_id IN (SELECT value FROM json_each(?1)) ORDER BY s.start_at, s.position`)
-      .bind(ids)
-      .all<ShiftDTO & { eventId: number }>()
-  ).results;
+  const [shiftRows, tagRows] = await D.batch<unknown>([
+    D.prepare(`SELECT ${SHIFT_COLS} FROM shifts s WHERE s.active = 1 AND s.event_id IN (SELECT value FROM json_each(?1)) ORDER BY s.start_at, s.position`).bind(ids),
+    D.prepare(
+      `SELECT l.event_id AS eventId, t.id, t.name FROM event_tag_links l JOIN event_tags t ON t.id = l.tag_id
+       WHERE l.event_id IN (SELECT value FROM json_each(?1)) ORDER BY t.name`,
+    ).bind(ids),
+  ]);
+  const shifts = shiftRows.results as (ShiftDTO & { eventId: number })[];
+  const tags = tagRows.results as (TagRef & { eventId: number })[];
   const dto = (s: ShiftDTO & { eventId: number }): ShiftDTO => ({
     id: s.id,
     label: s.label,
@@ -70,7 +75,11 @@ async function readEvents(D: D1Database, where: string, binds: unknown[]): Promi
     position: s.position,
     activeCount: s.activeCount,
   });
-  return events.map((e) => ({ ...e, shifts: shifts.filter((s) => s.eventId === e.id).map(dto) }));
+  return events.map((e) => ({
+    ...e,
+    shifts: shifts.filter((s) => s.eventId === e.id).map(dto),
+    tags: tags.filter((t) => t.eventId === e.id).map(({ id, name }) => ({ id, name })),
+  }));
 }
 const readEvent = async (D: D1Database, id: number) => (await readEvents(D, 'id = ?1', [id]))[0];
 
@@ -91,6 +100,16 @@ async function spanAndTerm(c: Context<AppEnv>, shifts: (NewShift & { id?: number
   if (badTeam) return { error: apiError(c, 422, 'VALIDATION', `${badTeam.label}: pick an active team`, { field: 'teamId' }) };
   if (!term) return { error: apiError(c, 422, 'NO_TERM_FOR_DATE', `No term covers ${startAt.slice(0, 10)}. Add the term in Settings first.`) };
   return { startAt, endAt, termId: term.id };
+}
+
+/** A 422 unless every tag exists and is on; tags the event already carries (`current`) may stay even if turned off. */
+async function tagError(c: Context<AppEnv>, tagIds: number[], current: TagRef[] = []) {
+  const added = [...new Set(tagIds)].filter((id) => !current.some((t) => t.id === id));
+  if (!added.length) return null;
+  const on = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM event_tags WHERE active = 1 AND id IN (SELECT value FROM json_each(?1))`)
+    .bind(JSON.stringify(added))
+    .first<{ n: number }>();
+  return on!.n === added.length ? null : apiError(c, 422, 'VALIDATION', 'Pick tags that are turned on in Settings → Tags', { field: 'tagIds' });
 }
 
 const insertShift = (D: D1Database, eventIdSql: string, s: NewShift, position: number, now: string, binds: unknown[] = []) =>
@@ -121,10 +140,11 @@ export const events = new Hono<AppEnv>()
       q.status ? `status = ?1` : '?1 IS NULL',
       q.from ? `end_at >= ?2` : '?2 IS NULL',
       q.to ? `start_at <= ?3` : '?3 IS NULL',
+      q.tag ? `EXISTS (SELECT 1 FROM event_tag_links l WHERE l.event_id = events.id AND l.tag_id = ?5)` : '?5 IS NULL',
       // No dates → the active term plus anything not over yet, so the scan doesn't grow with all history (D1 reads).
       q.from || q.to ? '?4 IS NOT NULL' : `(end_at >= ?4 OR term_id = (SELECT id FROM terms WHERE is_active = 1))`,
     ].join(' AND ');
-    const items = await readEvents(c.env.DB, where, [q.status ?? null, q.from ?? null, q.to ? `${q.to}T24:00` : null, manilaNow()]);
+    const items = await readEvents(c.env.DB, where, [q.status ?? null, q.from ?? null, q.to ? `${q.to}T24:00` : null, manilaNow(), q.tag ?? null]);
     return c.json({ items, total: items.length });
   })
 
@@ -140,8 +160,9 @@ export const events = new Hono<AppEnv>()
     const shifts: NewShift[] = input.shifts ?? [
       { label: 'Main', startAt: input.startAt!, endAt: input.endAt!, requiredVolunteers: input.requiredVolunteers!, teamId: input.teamId! },
     ];
-    const st = await spanAndTerm(c, shifts);
+    const [st, badTags] = await Promise.all([spanAndTerm(c, shifts), tagError(c, input.tagIds)]);
     if ('error' in st) return st.error;
+    if (badTags) return badTags;
     const D = c.env.DB;
     const actor = c.get('member')!.id;
     const now = new Date().toISOString();
@@ -152,6 +173,9 @@ export const events = new Hono<AppEnv>()
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'draft', ?7, ?8, ?8) RETURNING id`,
       ).bind(st.termId, input.title, input.description ?? null, input.venue ?? null, st.startAt, st.endAt, actor, now),
       ...[...shifts].sort((a, b) => a.startAt.localeCompare(b.startAt)).map((s, i) => insertShift(D, '(SELECT MAX(id) FROM events)', s, i + 1, now)),
+      D.prepare(`INSERT INTO event_tag_links (event_id, tag_id) SELECT DISTINCT (SELECT MAX(id) FROM events), value FROM json_each(?1)`).bind(
+        JSON.stringify(input.tagIds),
+      ),
       D.prepare(
         `INSERT INTO audit_log (actor_id, action, entity_type, entity_id, data_json, created_at) VALUES (?1, 'event.create', 'event', (SELECT MAX(id) FROM events), ?2, ?3)`,
       ).bind(actor, JSON.stringify({ title: input.title, shifts: shifts.length }), now),
@@ -207,6 +231,16 @@ export const events = new Hono<AppEnv>()
           );
         }
       });
+    }
+
+    if (p.tagIds) {
+      const bad = await tagError(c, p.tagIds, current.tags);
+      if (bad) return bad;
+      const tagIds = JSON.stringify(p.tagIds);
+      writes.push(
+        D.prepare(`DELETE FROM event_tag_links WHERE event_id = ?1 AND tag_id NOT IN (SELECT value FROM json_each(?2))`).bind(id, tagIds),
+        D.prepare(`INSERT OR IGNORE INTO event_tag_links (event_id, tag_id) SELECT ?1, value FROM json_each(?2)`).bind(id, tagIds),
+      );
     }
 
     if (p.status === 'draft' && current.status === 'published' && current.shifts.some((s) => s.activeCount > 0)) {

@@ -27,7 +27,7 @@ import type { Settings } from '../../shared/settings';
 
 type Weights = Settings['scoring.weights'];
 import type { AssignmentDTO, CreateAssignmentsInput, MarkAttendanceInput } from '../../shared/assignments';
-import type { EventDTO, EventInput, EventPatch } from '../../shared/events';
+import type { EventDTO, EventInput, EventPatch, TagDTO } from '../../shared/events';
 import type { FairnessReport } from '../../shared/reports';
 import type { SessionResponse, TurnResponse } from '../../shared/ai';
 import type { Constraints, Pins } from '../../shared/constraints';
@@ -280,6 +280,28 @@ export function useSaveTeam() {
   });
 }
 
+export function useTags(all = false) {
+  return useQuery({
+    queryKey: ['tags', all],
+    queryFn: async () => unwrap<TagDTO[]>(await client.api.tags.$get({ query: all ? { all: '1' } : {} })),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useSaveTag() {
+  // Renames show up on event cards and pages too.
+  const onSuccess = useInvalidate(['tags'], ['events'], ['event']);
+  return useMutation({
+    mutationFn: async ({ id, ...json }: { id?: number; name?: string; active?: boolean }) =>
+      unwrap<TagDTO>(
+        id
+          ? await client.api.tags[':id'].$patch({ param: { id: String(id) }, json })
+          : await client.api.tags.$post({ json: json as { name: string } }),
+      ),
+    onSuccess,
+  });
+}
+
 export function useSetMemberTeams(id: number) {
   const onSuccess = useInvalidate(['member'], ['members'], ['teams']);
   return useMutation({
@@ -474,10 +496,13 @@ export type Candidate = {
   score: { total: number; loadGap: number; recency: number; reliability: number };
 };
 
-export function useEvents(status?: EventDTO['status']) {
+export function useEvents(status?: EventDTO['status'], tag?: number) {
   return useQuery({
-    queryKey: ['events', status ?? 'all'],
-    queryFn: async () => unwrap<{ items: EventDTO[]; total: number }>(await client.api.events.$get({ query: status ? { status } : {} })),
+    queryKey: ['events', status ?? 'all', tag ?? 'all'],
+    queryFn: async () =>
+      unwrap<{ items: EventDTO[]; total: number }>(
+        await client.api.events.$get({ query: { ...(status ? { status } : {}), ...(tag ? { tag: String(tag) } : {}) } }),
+      ),
   });
 }
 

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { toast } from 'sonner';
-import { eventSpan } from '@/components/events/EventList';
+import { eventSpan, TagChips } from '@/components/events/EventList';
 import { AssignAITab } from '@/components/assignai/AssignAITab';
 import { AuditTable } from '@/components/audit/AuditTable';
 import { AttendanceTab } from '@/components/events/AttendanceTab';
@@ -121,6 +121,7 @@ function View({ adviser }: { adviser: boolean }) {
               </span>
             )}
           </p>
+          <TagChips tags={event.tags} />
           {event.cancelReason && <p className="text-sm text-destructive">Cancelled: {event.cancelReason}</p>}
           {event.description && <p className="max-w-2xl pt-2 text-sm whitespace-pre-line">{event.description}</p>}
         </div>

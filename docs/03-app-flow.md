@@ -43,7 +43,7 @@ flowchart TD
 | `/me/history` | member | Past shifts with hours and attendance |
 | `/me/profile` | all | Edit own profile |
 | `/dashboard` | adviser | Pending access count, upcoming events needing staff, events needing attendance, missing-schedules count, AI health |
-| `/events` | all (members: published/completed only) | List with filters (status, month), overall staffing progress bars, shift count |
+| `/events` | all (members: published/completed only) | List with filters (status, tag), overall staffing progress bars, shift count, tag chips |
 | `/events/new` | adviser | Create event form with shifts editor |
 | `/events/view?id=` | all | Event detail. Adviser tabs: **Roster** · **AssignAI** · **Attendance** · **Activity** |
 | `/events/edit?id=` | adviser | Edit event |
@@ -52,7 +52,7 @@ flowchart TD
 | `/access` | adviser | Access queue: Pending · Approved · Rejected · **Bulk pre-approve** |
 | `/reports/fairness` | adviser | Term and team selectors, metrics, distribution chart, never-assigned list, CSV |
 | `/audit` | adviser | Filterable log |
-| `/settings` | adviser | General · Terms · Teams · Colleges & Courses · Scoring · AI |
+| `/settings` | adviser | General · Terms · Teams · Tags · Colleges & Courses · Scoring · AI |
 
 **Navigation**
 - **Advisers:** left sidebar (desktop) or bottom sheet menu (mobile) with Dashboard, Events, Members, Access (badge = pending count), Reports, Audit, Settings.
@@ -126,6 +126,7 @@ stateDiagram-v2
   cancelled --> [*]
 ```
 
+- **Event form → Tags** (optional): tick any of the tags staff set up in Settings → Tags (e.g. Video shoot, Photoshoot). Turned-off tags aren't offered, but an event keeps one it already has until it's unticked.
 - **Event form → Schedule section**, with three ways to set shifts:
   - **Single block** (default): one start and one end (date + time), plus volunteers needed. This creates one shift labelled "Main". If the end is on a later date, a hint reads "Crosses midnight".
   - **Daily block**: date range + daily start/end time + volunteers per day, e.g. 13–15 Nov, 08:00–17:00, 6 per day. This creates shifts "Day 1…3" via `POST /events/:id/shifts/daily`.
@@ -136,7 +137,7 @@ stateDiagram-v2
   - each shift ≤ 24 h
   - whole event ≤ 14 days
   - a shift with volunteers can't be removed, moved or given to another team (409 `SHIFT_HAS_ASSIGNMENTS` → "Cancel its 3 volunteers first")
-- Lists and cards show the event span (`13–15 Nov · 3 shifts`) and the overall staffing `14 / 18`. Event detail shows each shift's team and staffing bar.
+- Lists and cards show the event span (`13–15 Nov · 3 shifts`), the overall staffing `14 / 18` and the event's tags as chips. A **tag filter** sits next to the status tabs (staff can also pick turned-off tags). Event detail shows the tags, and each shift's team and staffing bar.
 - The candidate dialog explains a conflict by day, e.g. "⚠ Class conflict on Sat 14 Nov".
 - Assignments can be created only on shifts that haven't ended, while the event is `draft` or `published`.
 - Attendance for a shift is enabled once `now ≥ shift.end_at` (Asia/Manila).
@@ -244,6 +245,7 @@ sequenceDiagram
 | General | Allowed email domain (default `umindanao.edu.ph`; blank = any), `assignment.requireSchedule`, school-year start month (default 8 = August) |
 | Terms | List, create, edit dates, **Activate** (confirm dialog: "Members will be asked to submit schedules for this term") |
 | Teams | Add, rename, turn on/off. Shows active members per team. A turned-off team is hidden from pickers; its members keep it |
+| Tags | Event tags: add, rename, turn on/off. Shows how many events carry each. A turned-off tag is hidden from the event form; events keep it |
 | Colleges & Courses | Table with code, name, active; course sub-table per college |
 | Scoring | Weights for load, recency and reliability (0–10, step 0.5), the load unit in hours (default 4), and a live preview of the top 10 for a chosen upcoming shift |
 | AI | Turns per hour per user, provider status (last error, p50 latency from `ai_turns`) |
