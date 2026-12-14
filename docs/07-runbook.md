@@ -206,13 +206,14 @@ What it doesn't reach:
 
 ## 10. Setting up a lead role
 
-A lead role lets a member run part of the work without being an adviser, for example a Production Lead who staffs their own team. Leads get a **Manage** page listing the events they can edit or have a shift to staff, drafts included. There they add and remove people and, if the role allows, mark attendance and create, edit, publish and cancel events. **Use AssignAI** doesn't work for leads yet; it switches on in the next update.
+A lead role lets a member run part of the work without being an adviser, for example a Production Lead who staffs their own team. Leads get a **Manage** page listing the events they can edit or have a shift to staff, drafts included. There they add and remove people and, if the role allows, mark attendance, use AssignAI, and create, edit, publish and cancel events.
 
 1. **Settings → Teams:** check the team exists (Production is there from the start) and that its members are in it (each member's profile → Teams).
 2. **Settings → Tags:** add the tags the lead should cover, like *Video shoot* and *Photoshoot*. Put them on events in the event form.
 3. **Settings → Roles → New role:**
    - **Can staff:** add a rule per team. *Production · Any event* lets them staff Production shifts everywhere; *Ambassadors · Video shoot* lets them staff ambassador shifts only on events tagged Video shoot.
-   - **Mark attendance** and **Use AssignAI** apply only to the shifts they can staff. AssignAI uses the same daily free quota as everyone (§7).
+   - **Mark attendance** and **Use AssignAI** apply only to the shifts they can staff.
+   - A lead's AssignAI turns share the free AI quota (§7) and count toward the same limits as an adviser's: the hourly limit in Settings → AI (40 by default), 150 a day per person, and 600 a day for the whole app. If leads crowd advisers out, lower the hourly limit or turn **Use AssignAI** off for the role. Editing the constraints card by hand doesn't count.
    - **Create and edit events:** tick the tags they may use. They can only edit an event when every one of its tags is ticked, so tagging your own event *Video shoot* doesn't hand it over.
 4. **Members → their profile → Lead roles:** tick the role and save. Only members can hold roles; advisers and admins can already do everything.
 

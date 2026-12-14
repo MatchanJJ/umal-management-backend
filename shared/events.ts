@@ -124,6 +124,8 @@ export type EventCan = {
   staffShiftIds: number[];
   /** Shifts the viewer may mark attendance on. */
   attendanceShiftIds: number[];
+  /** Shifts the viewer may run AssignAI on. */
+  aiShiftIds: number[];
 };
 
 /** Validation that Zod can't express (Schema §9 rule 2): returns a message, or null when the shift set is valid. */

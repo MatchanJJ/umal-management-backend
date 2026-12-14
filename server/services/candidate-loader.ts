@@ -15,6 +15,8 @@ export type Loaded = {
   roster: AssignmentRow[];
   names: Map<number, string>;
   labels: Map<number, string>;
+  /** The event's tags, for the lead rules (TRD §5). */
+  tagIds: number[];
   totalShifts: number;
   settings: Settings;
 };
@@ -27,14 +29,15 @@ export async function loadCandidates(db: Db, eventId: number, opts: { memberIds?
   // Round trip 1: the event (with its term's dates) and its active shifts.
   const [ev, sh] = await D.batch([
     D.prepare(
-      `SELECT e.id, e.term_id AS termId, e.title, e.start_at AS startAt, e.end_at AS endAt, e.status, e.version, t.start_date AS termStart, t.end_date AS termEnd
+      `SELECT e.id, e.term_id AS termId, e.title, e.start_at AS startAt, e.end_at AS endAt, e.status, e.version, t.start_date AS termStart, t.end_date AS termEnd,
+              (SELECT json_group_array(tag_id) FROM event_tag_links WHERE event_id = e.id) AS tagIds
        FROM events e JOIN terms t ON t.id = e.term_id WHERE e.id = ?1`,
     ).bind(eventId),
     D.prepare(`SELECT id, label, start_at, end_at, required_volunteers, team_id FROM shifts WHERE event_id = ?1 AND active = 1 ORDER BY start_at, position`).bind(eventId),
   ]);
-  const row = (ev.results as (EventRow & { termStart: string; termEnd: string })[])[0];
+  const row = (ev.results as (EventRow & { termStart: string; termEnd: string; tagIds: string })[])[0];
   if (!row) return null;
-  const { termStart, termEnd, ...event } = row;
+  const { termStart, termEnd, tagIds, ...event } = row;
   const targets = (sh.results as ShiftRow[]).filter((s) => !opts.shiftIds || opts.shiftIds.includes(s.id));
 
   const spanStart = targets.reduce((m, s) => (s.start_at < m ? s.start_at : m), targets[0]?.start_at ?? event.startAt);
@@ -162,5 +165,5 @@ export async function loadCandidates(db: Db, eventId: number, opts: { memberIds?
   }
 
   const all = sh.results as ShiftRow[];
-  return { event, shifts, facts: [...byMember.values()], roster: rosterRows, names, labels: new Map(all.map((x) => [x.id, x.label])), totalShifts: all.length, settings: s };
+  return { event, shifts, facts: [...byMember.values()], roster: rosterRows, names, labels: new Map(all.map((x) => [x.id, x.label])), totalShifts: all.length, settings: s, tagIds: JSON.parse(tagIds) as number[] };
 }

@@ -118,7 +118,7 @@ function Session({ event, data, onApproved }: { event: EventDTO; data: SessionRe
   }
 
   const now = manilaNow();
-  const shifts = event.shifts.filter((s) => s.endAt > now);
+  const shifts = event.shifts.filter((s) => s.endAt > now && event.can.aiShiftIds.includes(s.id));
   const busy = turn.isPending || edit.isPending;
 
   const right = (

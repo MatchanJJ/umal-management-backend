@@ -131,21 +131,23 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | View draft events; full roster details (candidates, add, remove) | | their shifts | ✅ | ✅ |
 | Mark attendance | | their shifts, with **Mark attendance** | ✅ | ✅ |
 | Create, edit, publish and cancel events | | events whose tags one role covers, with **Create and edit events** | ✅ | ✅ |
-| AssignAI, answering "can't make it" requests | | | ✅ | ✅ |
-| Access requests, members list/detail, role/status changes of members and advisers | | ✅ | ✅ |
-| Settings, terms, catalog, teams, event tags | | ✅ | ✅ |
-| Fairness report, audit log | | ✅ | ✅ |
-| Grant admin; change an admin account (role, status, erase, access request) | | | ✅ |
+| AssignAI | | their shifts, with **Use AssignAI** | ✅ | ✅ |
+| Answering "can't make it" requests | | | ✅ | ✅ |
+| Access requests, members list/detail, role/status changes of members and advisers | | | ✅ | ✅ |
+| Settings, terms, catalog, teams, event tags | | | ✅ | ✅ |
+| Fairness report, audit log | | | ✅ | ✅ |
+| Grant admin; change an admin account (role, status, erase, access request) | | | | ✅ |
 
 **Lead roles** (Settings → Roles, e.g. Production Lead) are defined by staff and given to members. A role says which teams' shifts it may staff (on any event, or only on events with a given tag), whether it may also mark attendance and use AssignAI on those shifts, and which tagged events it may create and edit. A member's lead powers are the union of their **active** roles; a lead is a `member` holding one. The rules live in `server/services/permissions.ts`:
 
-- **Their shifts:** a lead may staff a shift when one of their roles has a staffing rule for the shift's team, for any event or for a tag the event carries. Attendance also needs that rule to come from a role with **Mark attendance**.
+- **Their shifts:** a lead may staff a shift when one of their roles has a staffing rule for the shift's team, for any event or for a tag the event carries. Attendance also needs that rule to come from a role with **Mark attendance**, and AssignAI one with **Use AssignAI**.
 - **Editing events:** a lead may create, edit, publish and cancel an event when one of their roles has **Create and edit events** and its event tags include every tag on the event. The event needs at least one tag, so untagged events stay staff-only. One role must cover all the tags, so tagging an adviser's event *Video shoot* doesn't hand it to the lead when it also carries a tag the role lacks. A lead's new tag set must pass the same rule (403). They may add shifts for any team; staffing those shifts still follows the staffing rule.
 - **Seeing events:** non-staff see published and completed events. Leads also see drafts with a shift they can staff, and any event they can edit, even once cancelled. Other cancelled events stay staff-only.
 - **Roster:** full details (ids, status, source, "can't make it" requests) on their shifts, names only on the rest.
 - **Removing people:** a lead can't remove someone with a pending "can't make it" request (403), because that would answer it. Those answers stay with staff.
-- Every event carries `can = { edit, staffShiftIds, attendanceShiftIds }` for the viewer, worked out on the server. The UI shows its tabs and buttons from it.
-- Lead routes use `requireLead` (`server/middleware/auth.ts`): staff, or a member with at least one staffing rule. Anyone else gets 403 before validation. The route then checks the exact shift.
+- **AssignAI:** a lead's session works only on their AssignAI shifts. Starting one needs at least one such shift on the event (403), and its default scope leaves the others out. A turn or manual edit that names another shift is refused (403) before the AI is asked. A shift their role stops covering drops out of an open session. Sessions stay owner-only, and approving picks still goes through the staffing rule. Leads' turns count toward the same per-person and app-wide daily limits as staff turns.
+- Every event carries `can = { edit, staffShiftIds, attendanceShiftIds, aiShiftIds }` for the viewer, worked out on the server. The UI shows its tabs and buttons from it.
+- Lead routes use `requireLead` (`server/middleware/auth.ts`): staff, or a member with any lead power (a staffing rule or event tags). Anyone else gets 403 before validation. The route then checks the exact shift or event. The AssignAI session routes use `requireMember` instead and read the caller's staffing rules in the same statement as the session, so a lead's turn stays within the 12-statement budget.
 
 **Lock-out guards:** nobody can change their own role or status (403). An adviser can't grant admin or touch an admin account (403). The last active staff member (adviser or admin) can't be demoted or deactivated (409 `LAST_ADVISER`).
 
@@ -186,10 +188,10 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | `POST /api/events/:id/assignments` | adviser, lead (their shifts) | Create assignments across one or more shifts (see §8.5). AI approvals need the caller's own open session (404 otherwise) |
 | `POST /api/assignments/:id/cancel` `{ reason }` | adviser, lead (their shifts, no pending "can't make it" request) | Soft remove |
 | `PUT /api/events/:id/attendance` `{ entries: [{ assignmentId, status }] }` | adviser, lead (their shifts, with Mark attendance) | Mark attendance (each entry only after its shift's `end_at`) |
-| `POST /api/events/:id/ai-sessions` | adviser | Start or resume the open session for this event+user |
-| `GET /api/ai-sessions/:id` | adviser (owner) | Session with turns |
-| `POST /api/ai-sessions/:id/turns` `{ message, pins: { include: number[], exclude: number[] }, scope: { shiftIds: number[] } }` | adviser (owner) | One chat turn → `TurnResponse` |
-| `PUT /api/ai-sessions/:id/constraints` `{ constraints, pins, scope }` | adviser (owner) | Manual edit of the constraint card or shift scope → re-rank without LLM |
+| `POST /api/events/:id/ai-sessions` | adviser, lead (their AssignAI shifts; 403 without any) | Start or resume the open session for this event+user. A lead's scope only holds their AssignAI shifts |
+| `GET /api/ai-sessions/:id` | owner | Session with turns; shifts the owner can no longer use AssignAI on drop out of the scope |
+| `POST /api/ai-sessions/:id/turns` `{ message, pins: { include: number[], exclude: number[] }, scope: { shiftIds: number[] } }` | owner | One chat turn → `TurnResponse`. A scope shift outside a lead's AssignAI shifts is 403, before the LLM call |
+| `PUT /api/ai-sessions/:id/constraints` `{ constraints, pins, scope }` | owner | Manual edit of the constraint card or shift scope → re-rank without LLM (same scope rule) |
 | `GET /api/reports/fairness?termId&teamId` · `GET /api/reports/fairness.csv?termId&teamId` | adviser | FR-29. `teamId` (optional): that team's members, their hours on that team's shifts, and AI picks for its shifts. |
 | `GET /api/audit?actor&action&entityType&from&to` | adviser | FR-30 |
 | `GET /api/settings` · `PUT /api/settings` | adviser | FR-31 |
