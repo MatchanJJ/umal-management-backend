@@ -44,10 +44,10 @@ flowchart TD
 | `/me/profile` | all | Edit own profile |
 | `/dashboard` | adviser | Pending access count, upcoming events needing staff, events needing attendance, missing-schedules count, AI health |
 | `/events` | all (members: published/completed only) | List with filters (status, tag), overall staffing progress bars, shift count, tag chips |
-| `/manage` | lead | Events with a shift their role can staff, drafts included |
-| `/events/new` | adviser | Create event form with shifts editor |
-| `/events/view?id=` | all | Event detail. Adviser tabs: **Roster** · **AssignAI** · **Attendance** · **Activity**. Leads: **Roster**, plus **Attendance** if their role marks it, both limited to their shifts |
-| `/events/edit?id=` | adviser | Edit event |
+| `/manage` | lead | Events their role can edit or has a shift to staff, drafts included. **New event** when a role has Create and edit events |
+| `/events/new` | adviser, lead with Create and edit events | Create event form with shifts editor. A lead's form offers only their roles' tags and needs one |
+| `/events/view?id=` | all | Event detail. Adviser tabs: **Roster** · **AssignAI** · **Attendance** · **Activity**. Leads: **Roster**, plus **Attendance** if their role marks it, both limited to their shifts. Leads who can edit the event also get Publish, Edit and Cancel |
+| `/events/edit?id=` | adviser, lead who can edit it | Edit event |
 | `/members` | adviser | Directory with filters (college, year, role, status, schedule submitted) |
 | `/members/view?id=` | adviser | Profile, term stats, teams and lead roles (tick and save; members only), assignment history, role/status actions |
 | `/access` | adviser | Access queue: Pending · Approved · Rejected · **Bulk pre-approve** |
@@ -249,7 +249,7 @@ sequenceDiagram
 | Terms | List, create, edit dates, **Activate** (confirm dialog: "Members will be asked to submit schedules for this term") |
 | Teams | Add, rename, turn on/off. Shows active members per team. A turned-off team is hidden from pickers; its members keep it |
 | Tags | Event tags: add, rename, turn on/off. Shows how many events carry each. A turned-off tag is hidden from the event form; events keep it |
-| Roles | Lead roles (e.g. Production Lead): **New role** / edit opens a dialog with the name, **Can staff** rules (team × any event or a tag), switches for marking attendance and using AssignAI on those shifts, and **Create and edit events** with the event tags it covers. Each role shows its rules in a sentence and its active member count; the switch turns it off for everyone. Leads can staff and mark attendance now; event editing and AssignAI come later (runbook §10) |
+| Roles | Lead roles (e.g. Production Lead): **New role** / edit opens a dialog with the name, **Can staff** rules (team × any event or a tag), switches for marking attendance and using AssignAI on those shifts, and **Create and edit events** with the event tags it covers. Each role shows its rules in a sentence and its active member count; the switch turns it off for everyone. Leads can staff, mark attendance, and create and edit events now; AssignAI comes later (runbook §10) |
 | Colleges & Courses | Table with code, name, active; course sub-table per college |
 | Scoring | Weights for load, recency and reliability (0–10, step 0.5), the load unit in hours (default 4), and a live preview of the top 10 for a chosen upcoming shift |
 | AI | Turns per hour per user, provider status (last error, p50 latency from `ai_turns`) |

@@ -18,8 +18,11 @@ const toInput = (s: CustomShift) => ({ id: s.id, label: s.label, startAt: s.star
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong');
 
-/** Create (no `event`) or edit an event. Edit keeps shift ids so staffed shifts are recognised by the API. */
-export function EventForm({ event }: { event?: EventDTO }) {
+/**
+ * Create (no `event`) or edit an event. Edit keeps shift ids so staffed shifts are recognised by the API.
+ * `leadTagIds`: a lead's form offers only these tags (their roles' event tags); staff get every tag.
+ */
+export function EventForm({ event, leadTagIds }: { event?: EventDTO; leadTagIds?: number[] }) {
   const router = useRouter();
   const create = useCreateEvent();
   const patch = usePatchEvent(event?.id ?? 0);
@@ -31,7 +34,9 @@ export function EventForm({ event }: { event?: EventDTO }) {
   const activeTags = useTags();
   const [tagIds, setTagIds] = useState(() => event?.tags.map((t) => t.id) ?? []);
   // Tags that are on, plus any turned-off tag the event still has (so it can be removed).
-  const tagOptions = [...(activeTags.data ?? []), ...(event?.tags ?? []).filter((t) => !activeTags.data?.some((a) => a.id === t.id))];
+  const tagOptions = [...(activeTags.data ?? []), ...(event?.tags ?? []).filter((t) => !activeTags.data?.some((a) => a.id === t.id))].filter(
+    (t) => !leadTagIds || leadTagIds.includes(t.id),
+  );
   const [picked, setShifts] = useState<ShiftsValue>(() => {
     if (!event) return emptyShifts();
     // Switching an event to Daily block keeps its first shift's team.
@@ -49,6 +54,7 @@ export function EventForm({ event }: { event?: EventDTO }) {
     setError(null);
     const teamless = { single: [shifts.single], daily: [shifts.daily], custom: shifts.custom }[shifts.mode].some((s) => s.teamId === null);
     if (teamless) return setError('Add a team in Settings → Teams first.');
+    if (leadTagIds && !tagIds.length) return setError('Pick at least one of your role’s tags.');
     const details = { title: title.trim(), venue: venue.trim() || null, description: description.trim() || null, tagIds };
     try {
       if (!event) {
@@ -111,7 +117,10 @@ export function EventForm({ event }: { event?: EventDTO }) {
           <Textarea id="ev-desc" maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </div>
         <fieldset className="space-y-1.5 sm:col-span-2">
-          <legend className="text-sm font-medium">Tags</legend>
+          <legend className="text-sm font-medium">
+            Tags{leadTagIds && <span className="text-primary"> *</span>}
+          </legend>
+          {leadTagIds && <p className="text-[13px] text-muted-foreground">Your role&apos;s tags. Pick at least one.</p>}
           <div className="flex flex-wrap gap-x-5 gap-y-1">
             {tagOptions.map((t) => (
               <label key={t.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
@@ -124,7 +133,9 @@ export function EventForm({ event }: { event?: EventDTO }) {
                 {t.name}
               </label>
             ))}
-            {activeTags.data && !tagOptions.length && <p className="text-sm text-muted-foreground">No tags yet. Add them in Settings → Tags.</p>}
+            {activeTags.data && !tagOptions.length && (
+              <p className="text-sm text-muted-foreground">{leadTagIds ? 'Your role’s tags are turned off. Ask an adviser.' : 'No tags yet. Add them in Settings → Tags.'}</p>
+            )}
           </div>
         </fieldset>
       </div>

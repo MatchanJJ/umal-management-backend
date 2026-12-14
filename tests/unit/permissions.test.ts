@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { canSee, eventCan, STAFF_POWERS, type Powers } from '../../server/services/permissions';
+import { canSee, coversTags, eventCan, STAFF_POWERS, type Powers } from '../../server/services/permissions';
 
 const AMB = 1;
 const PROD = 2;
 const VIDEO = 10;
 const PHOTO = 11;
+const SHOOT = 12;
 // Production Lead: any Production shift; Ambassadors shifts on video shoots, with attendance only there.
+// Two roles may create events: one with video shoots and shoots, one with photoshoots.
 const lead: Powers = {
   staff: false,
   rules: [
     { teamId: PROD, tagId: null, attendance: false },
     { teamId: AMB, tagId: VIDEO, attendance: true },
   ],
+  eventTagSets: [[VIDEO, SHOOT], [PHOTO]],
 };
+const NONE: Powers = { staff: false, rules: [], eventTagSets: [] };
 const event = (tags: number[]) => ({
   tags: tags.map((id) => ({ id })),
   shifts: [
@@ -41,9 +45,27 @@ describe('eventCan', () => {
     expect(eventCan(lead, event([])).attendanceShiftIds).toEqual([]);
   });
 
-  it('plain_members_and_leads_cannot_edit', () => {
-    expect(eventCan({ staff: false, rules: [] }, event([VIDEO]))).toEqual({ edit: false, staffShiftIds: [], attendanceShiftIds: [] });
-    expect(eventCan(lead, event([VIDEO])).edit).toBe(false);
+  it('plain_members_cannot_do_anything', () => {
+    expect(eventCan(NONE, event([VIDEO]))).toEqual({ edit: false, staffShiftIds: [], attendanceShiftIds: [] });
+  });
+
+  it('a_lead_edits_events_whose_tags_one_role_covers', () => {
+    expect(eventCan(lead, event([VIDEO])).edit).toBe(true);
+    expect(eventCan(lead, event([])).edit).toBe(false);
+  });
+});
+
+describe('coversTags', () => {
+  it('needs_at_least_one_tag_all_from_one_role', () => {
+    expect(coversTags(lead, [VIDEO, SHOOT])).toBe(true);
+    expect(coversTags(lead, [PHOTO])).toBe(true);
+    expect(coversTags(lead, [])).toBe(false);
+    expect(coversTags(lead, [VIDEO, 99])).toBe(false); // a tag outside their set: not theirs to edit
+    expect(coversTags(lead, [VIDEO, PHOTO])).toBe(false); // two roles, neither covers both
+    expect(coversTags(NONE, [VIDEO])).toBe(false);
+  });
+  it('staff_cover_anything_even_no_tags', () => {
+    expect(coversTags(STAFF_POWERS, [])).toBe(true);
   });
 });
 

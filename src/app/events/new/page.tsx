@@ -2,15 +2,15 @@
 
 import { EventForm } from '@/components/events/EventForm';
 import { AppGate } from '@/components/layout/AppGate';
-import { AdviserShell } from '@/components/layout/AdviserShell';
+import { AppShell } from '@/components/layout/MemberShell';
 
 export default function NewEventPage() {
   return (
-    <AppGate require="staff">
+    <AppGate require="event_editor">
       {(me) => (
-        <AdviserShell me={me!} title="New event">
-          <EventForm />
-        </AdviserShell>
+        <AppShell me={me!} title="New event">
+          <EventForm leadTagIds={me!.access.staff ? undefined : me!.access.eventTagIds} />
+        </AppShell>
       )}
     </AppGate>
   );

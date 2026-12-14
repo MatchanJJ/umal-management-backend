@@ -130,7 +130,8 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | View published/completed events | ✅ | ✅ | ✅ | ✅ |
 | View draft events; full roster details (candidates, add, remove) | | their shifts | ✅ | ✅ |
 | Mark attendance | | their shifts, with **Mark attendance** | ✅ | ✅ |
-| Events CRUD, AssignAI, answering "can't make it" requests | | | ✅ | ✅ |
+| Create, edit, publish and cancel events | | events whose tags one role covers, with **Create and edit events** | ✅ | ✅ |
+| AssignAI, answering "can't make it" requests | | | ✅ | ✅ |
 | Access requests, members list/detail, role/status changes of members and advisers | | ✅ | ✅ |
 | Settings, terms, catalog, teams, event tags | | ✅ | ✅ |
 | Fairness report, audit log | | ✅ | ✅ |
@@ -139,10 +140,11 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 **Lead roles** (Settings → Roles, e.g. Production Lead) are defined by staff and given to members. A role says which teams' shifts it may staff (on any event, or only on events with a given tag), whether it may also mark attendance and use AssignAI on those shifts, and which tagged events it may create and edit. A member's lead powers are the union of their **active** roles; a lead is a `member` holding one. The rules live in `server/services/permissions.ts`:
 
 - **Their shifts:** a lead may staff a shift when one of their roles has a staffing rule for the shift's team, for any event or for a tag the event carries. Attendance also needs that rule to come from a role with **Mark attendance**.
-- **Seeing events:** non-staff see published and completed events. Leads also see drafts with a shift they can staff. Cancelled events stay staff-only.
+- **Editing events:** a lead may create, edit, publish and cancel an event when one of their roles has **Create and edit events** and its event tags include every tag on the event. The event needs at least one tag, so untagged events stay staff-only. One role must cover all the tags, so tagging an adviser's event *Video shoot* doesn't hand it to the lead when it also carries a tag the role lacks. A lead's new tag set must pass the same rule (403). They may add shifts for any team; staffing those shifts still follows the staffing rule.
+- **Seeing events:** non-staff see published and completed events. Leads also see drafts with a shift they can staff, and any event they can edit, even once cancelled. Other cancelled events stay staff-only.
 - **Roster:** full details (ids, status, source, "can't make it" requests) on their shifts, names only on the rest.
 - **Removing people:** a lead can't remove someone with a pending "can't make it" request (403), because that would answer it. Those answers stay with staff.
-- Every event carries `can = { edit, staffShiftIds, attendanceShiftIds }` for the viewer, worked out on the server. The UI shows its tabs and buttons from it. `edit` is staff-only for now.
+- Every event carries `can = { edit, staffShiftIds, attendanceShiftIds }` for the viewer, worked out on the server. The UI shows its tabs and buttons from it.
 - Lead routes use `requireLead` (`server/middleware/auth.ts`): staff, or a member with at least one staffing rule. Anyone else gets 403 before validation. The route then checks the exact shift.
 
 **Lock-out guards:** nobody can change their own role or status (403). An adviser can't grant admin or touch an admin account (403). The last active staff member (adviser or admin) can't be demoted or deactivated (409 `LAST_ADVISER`).
@@ -157,7 +159,7 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 
 | Method & path | Role | Purpose |
 |---|---|---|
-| `GET /api/me` | any session | `{ user, member?, access, accessStatus, onboarded, activeTerm, scheduleSubmitted }`. `access = { staff, roles, canCreateEvents }`: `roles` are the member's active lead roles; `canCreateEvents` is true for staff, or with an active role that has `canEvents` and at least one event tag |
+| `GET /api/me` | any session | `{ user, member?, access, accessStatus, onboarded, activeTerm, scheduleSubmitted }`. `access = { staff, roles, canCreateEvents, eventTagIds }`: `roles` are the member's active lead roles; `eventTagIds` are the tags those roles may create and edit events with (empty for staff, who may use any); `canCreateEvents` is true for staff, or when `eventTagIds` isn't empty |
 | `POST /api/me/onboarding` | approved | Complete profile (FR-5) |
 | `PATCH /api/me/profile` | onboarded | Edit own profile (not role or email) |
 | `GET /api/me/schedule?termId` · `PUT /api/me/schedule` | member | Replace the whole class schedule for a term (idempotent) |
@@ -177,8 +179,8 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | `GET /api/teams?all` · `POST /api/teams` `{ name }` · `PATCH /api/teams/:id` `{ name?, active? }` | GET any (`all=1` adviser), write adviser | Teams (Ambassadors, Production, …). Names are unique, case-insensitive |
 | `GET /api/tags?all` · `POST /api/tags` `{ name }` · `PATCH /api/tags/:id` `{ name?, active? }` | GET any (`all=1` adviser), write adviser | Event tags (Video shoot, Photoshoot, …), each with how many events carry it. Names are unique, case-insensitive. Audited `tag.create` / `tag.update` |
 | `POST /api/members/:id/erase` `{ confirmEmail }` | adviser | Erase a member's personal data on request (RA 10173). Deactivates them, then scrubs their data in one batch; service records stay without a name. Not for advisers or yourself. |
-| `GET /api/events?status&from&to&tag&manage` · `POST /api/events` · `GET/PATCH /api/events/:id` · `POST /api/events/:id/cancel` | GET any, write adviser | Events with their shifts (each with `teamId`, `teamName`), `tags` (sorted by name) and the viewer's `can` (§5). `manage=1` lists only events with a shift the viewer can staff, not cancelled (a lead's Manage page). `POST`/`PATCH` bodies carry `shifts: ShiftInput[]` (create/update/remove by id; see Schema §9 rules 2–3). Every shift needs a `teamId`; a new or re-teamed shift needs an active team (422). `tagIds` is the event's full tag set (`POST` default none; `PATCH` leaves tags alone without it); see Schema §9 rule 10. `tag=<id>` lists only events with that tag. Members only get published/completed; leads also drafts they can staff (§5). |
-| `POST /api/events/:id/shifts/daily` `{ fromDate, toDate, startTime, endTime, requiredVolunteers, teamId }` | adviser | Helper: replaces the default shift with one shift per day, labelled `Day 1…n` (e.g. a summit 08:00–17:00 × 3 days) |
+| `GET /api/events?status&from&to&tag&manage` · `POST /api/events` · `GET/PATCH /api/events/:id` · `POST /api/events/:id/cancel` | GET any, write adviser or lead (§5 editing rule; 403 otherwise) | Events with their shifts (each with `teamId`, `teamName`), `tags` (sorted by name) and the viewer's `can` (§5). `manage=1` lists only events the viewer can edit or has a shift to staff, not cancelled (a lead's Manage page). `POST`/`PATCH` bodies carry `shifts: ShiftInput[]` (create/update/remove by id; see Schema §9 rules 2–3). Every shift needs a `teamId`; a new or re-teamed shift needs an active team (422). `tagIds` is the event's full tag set (`POST` default none; `PATCH` leaves tags alone without it); see Schema §9 rule 10. `tag=<id>` lists only events with that tag. Members only get published/completed; leads also what §5 lets them see. |
+| `POST /api/events/:id/shifts/daily` `{ fromDate, toDate, startTime, endTime, requiredVolunteers, teamId }` | adviser, lead (§5 editing rule) | Helper: replaces the default shift with one shift per day, labelled `Day 1…n` (e.g. a summit 08:00–17:00 × 3 days) |
 | `GET /api/events/:id/roster` | any (members: published only) | Assignments grouped by shift + statuses + `version`. Full details only on shifts in the viewer's `can.staffShiftIds`, names only elsewhere |
 | `GET /api/events/:id/candidates?shiftId&search` | adviser, lead (their shifts) | Active members of the shift's team with `Eligibility` for that shift (manual add). With `search`, other teams' members match too, marked `NOT_ON_TEAM` (staff only: leads only ever get the shift team's members). |
 | `POST /api/events/:id/assignments` | adviser, lead (their shifts) | Create assignments across one or more shifts (see §8.5). AI approvals need the caller's own open session (404 otherwise) |

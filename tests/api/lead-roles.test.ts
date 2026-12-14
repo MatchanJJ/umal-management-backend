@@ -144,8 +144,8 @@ describe('GET /api/me access', () => {
   const access = async (u: User) => (await json<MeResponse>(SELF.fetch('http://x/api/me', { headers: u.headers }))).access;
 
   it('a_member_without_roles_has_none_and_staff_have_everything', async () => {
-    expect(await access(await signIn(env))).toEqual({ staff: false, roles: [], canCreateEvents: false });
-    expect(await access(adviser)).toEqual({ staff: true, roles: [], canCreateEvents: true });
+    expect(await access(await signIn(env))).toEqual({ staff: false, roles: [], canCreateEvents: false, eventTagIds: [] });
+    expect(await access(adviser)).toEqual({ staff: true, roles: [], canCreateEvents: true, eventTagIds: [] });
   });
 
   it('lists_active_roles_and_can_create_events_only_with_event_tags', async () => {
@@ -154,10 +154,10 @@ describe('GET /api/me access', () => {
     const off = await role({ name: 'Turned off', canEvents: true, eventTagIds: [video] });
     await call('PATCH', `/lead-roles/${off.id}`, { active: false });
     await call('PUT', `/members/${m.memberId}/lead-roles`, { roleIds: [noTags.id, off.id] });
-    expect(await access(m)).toEqual({ staff: false, roles: [{ id: noTags.id, name: 'Events, no tags' }], canCreateEvents: false });
+    expect(await access(m)).toEqual({ staff: false, roles: [{ id: noTags.id, name: 'Events, no tags' }], canCreateEvents: false, eventTagIds: [] });
 
     await call('PATCH', `/lead-roles/${noTags.id}`, { eventTagIds: [photo] });
-    expect((await access(m)).canCreateEvents).toBe(true);
+    expect(await access(m)).toMatchObject({ canCreateEvents: true, eventTagIds: [photo] });
     await call('PATCH', `/lead-roles/${noTags.id}`, { canEvents: false });
     expect((await access(m)).canCreateEvents).toBe(false);
   });
