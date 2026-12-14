@@ -77,3 +77,41 @@ test('a_lead_staffs_their_shifts_from_the_manage_page', async ({ page, browser }
     expect(overflow, `${path} scrolls sideways by ${overflow}px at 360 px`).toBeLessThanOrEqual(0);
   }
 });
+
+test('a_lead_creates_publishes_and_edits_an_event_with_their_tag', async ({ page, browser }) => {
+  await signInAs(page, email('e2e.leadev.adviser'), 'adviser', 'Adviser');
+  await ensureTerm(page);
+  const tag = async (name: string) => ((await (await page.request.post('/api/tags', { data: { name } })).json()) as { id: number }).id;
+  const [mine, other] = [`Promo ${runId}`, `Gala ${runId}`];
+  const mineId = await tag(mine);
+  await tag(other);
+  const role = await page.request.post('/api/lead-roles', { data: { name: `Promo Lead ${runId}`, canEvents: true, eventTagIds: [mineId] } });
+  expect(role.status(), await role.text()).toBe(201);
+  const lead = await userPage(browser, email('e2e.leadev'), { firstName: `Lia${runId}` });
+  const leadId = ((await (await lead.request.get('/api/me')).json()) as { member: { id: number } }).member.id;
+  expect((await page.request.put(`/api/members/${leadId}/lead-roles`, { data: { roleIds: [((await role.json()) as { id: number }).id] } })).status()).toBe(200);
+
+  await lead.goto('/manage/');
+  await lead.getByRole('link', { name: 'New event' }).click();
+  const title = `Teaser ${runId}`;
+  await lead.getByLabel('Title').fill(title);
+  await lead.getByLabel('Starts').fill('2027-08-09T08:00');
+  await lead.getByLabel('Ends').fill('2027-08-09T12:00');
+  // Only their role's tags are offered, and one is required.
+  const tags = lead.getByRole('group', { name: /Tags/ });
+  await expect(tags.getByLabel(other)).toHaveCount(0);
+  await lead.getByRole('button', { name: 'Create event' }).click();
+  await expect(lead.getByText('Pick at least one of your role’s tags.')).toBeVisible();
+  await tags.getByLabel(mine).check();
+  await lead.getByRole('button', { name: 'Create event' }).click();
+
+  await expect(lead.getByRole('heading', { name: title })).toBeVisible();
+  await lead.getByRole('button', { name: 'Publish' }).click();
+  await expect(lead.getByRole('button', { name: 'Unpublish' })).toBeVisible();
+  await lead.getByRole('link', { name: 'Edit' }).click();
+  await lead.getByLabel('Title').fill(`${title} cut`);
+  await lead.getByRole('button', { name: 'Save changes' }).click();
+  await expect(lead.getByRole('heading', { name: `${title} cut` })).toBeVisible();
+  await audit(lead, '/events/new/');
+  if (process.env.SHOTS) await lead.screenshot({ path: `${process.env.SHOTS}/lead-new-event.png`, fullPage: true });
+});

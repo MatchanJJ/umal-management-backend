@@ -13,7 +13,7 @@ import { useEvents, useTags } from '@/lib/api';
 import { isStaff } from '../../../shared/enums';
 import type { EventDTO } from '../../../shared/events';
 
-function Events({ adviser }: { adviser: boolean }) {
+function Events({ adviser, canCreate }: { adviser: boolean; canCreate: boolean }) {
   const [status, setStatus] = useState<EventDTO['status'] | 'all'>('all');
   const [tag, setTag] = useState('all');
   // Staff can also filter by tags that are turned off, for older events.
@@ -45,7 +45,7 @@ function Events({ adviser }: { adviser: boolean }) {
               </SelectContent>
             </Select>
           )}
-          {adviser && (
+          {canCreate && (
             <Button asChild>
               <Link href="/events/new/">
                 <PlusIcon className="size-4" aria-hidden /> New event
@@ -66,7 +66,7 @@ export default function EventsPage() {
     <AppGate require="onboarded">
       {(me) => (
         <AppShell me={me!} title="Events">
-          <Events adviser={isStaff(me!.member!.role)} />
+          <Events adviser={isStaff(me!.member!.role)} canCreate={me!.access.canCreateEvents} />
         </AppShell>
       )}
     </AppGate>

@@ -41,5 +41,5 @@ test('staff_define_a_lead_role_and_give_it_to_a_member', async ({ page, browser 
 
   // The member's session now reports the role.
   const me = (await (await member.request.get('/api/me')).json()) as { access: unknown };
-  expect(me.access).toEqual({ staff: false, roles: [{ id: expect.any(Number), name: role }], canCreateEvents: true });
+  expect(me.access).toEqual({ staff: false, roles: [{ id: expect.any(Number), name: role }], canCreateEvents: true, eventTagIds: [expect.any(Number)] });
 });

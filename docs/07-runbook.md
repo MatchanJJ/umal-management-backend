@@ -206,7 +206,7 @@ What it doesn't reach:
 
 ## 10. Setting up a lead role
 
-A lead role lets a member run part of the work without being an adviser, for example a Production Lead who staffs their own team. Leads get a **Manage** page listing the events with a shift they can staff, drafts included. There they add and remove people and, if the role allows, mark attendance. **Create and edit events** and **Use AssignAI** don't work for leads yet; they switch on in the next updates.
+A lead role lets a member run part of the work without being an adviser, for example a Production Lead who staffs their own team. Leads get a **Manage** page listing the events they can edit or have a shift to staff, drafts included. There they add and remove people and, if the role allows, mark attendance and create, edit, publish and cancel events. **Use AssignAI** doesn't work for leads yet; it switches on in the next update.
 
 1. **Settings → Teams:** check the team exists (Production is there from the start) and that its members are in it (each member's profile → Teams).
 2. **Settings → Tags:** add the tags the lead should cover, like *Video shoot* and *Photoshoot*. Put them on events in the event form.

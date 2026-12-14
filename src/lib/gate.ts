@@ -9,9 +9,10 @@ import type { MeState } from './api';
  * - `privacy`: approved but hasn't acknowledged the privacy notice
  * - `onboarding`: approved but not yet onboarded
  * - `onboarded`: any onboarded role; `member` / `staff`: that only (others get a 403 page). Staff = adviser or admin.
+ * - `event_editor`: staff, or a lead whose role creates events (others get a 403 page)
  * - `route`: never renders; sends everyone to their home (used by `/`)
  */
-export type GateRequirement = 'signed_out' | 'pending' | 'rejected' | 'privacy' | 'onboarding' | 'onboarded' | 'member' | 'staff' | 'route';
+export type GateRequirement = 'signed_out' | 'pending' | 'rejected' | 'privacy' | 'onboarding' | 'onboarded' | 'member' | 'staff' | 'event_editor' | 'route';
 
 export type GateDecision = { kind: 'render' } | { kind: 'redirect'; to: string } | { kind: 'forbidden' };
 
@@ -55,6 +56,9 @@ export function gateDecision(s: MeState, req: GateRequirement): GateDecision {
       // Just finished onboarding (App Flow §2): straight to the schedule if the active term still needs one.
       if (state === 'member' && s.kind === 'signed_in' && s.me.activeTerm && !s.me.scheduleSubmitted) return { kind: 'redirect', to: '/me/schedule/' };
       return home;
+    case 'event_editor':
+      if (state === 'staff' || (state === 'member' && s.kind === 'signed_in' && s.me.access.canCreateEvents)) return { kind: 'render' };
+      return state === 'member' ? { kind: 'forbidden' } : home;
     case 'member':
     case 'staff':
       if (state === req) return { kind: 'render' };

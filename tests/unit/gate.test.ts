@@ -15,7 +15,7 @@ function me(over: Partial<MeResponse> & { role?: Role } = {}): MeState {
       onboarded: true,
       privacyAcked: true,
       member: { id: 1, email: 'a@umindanao.edu.ph', role, status: 'active' } as MeResponse['member'],
-      access: { staff: role !== 'member', roles: [], canCreateEvents: role !== 'member' },
+      access: { staff: role !== 'member', roles: [], canCreateEvents: role !== 'member', eventTagIds: [] },
       activeTerm: null,
       scheduleSubmitted: true,
       ...rest,
@@ -74,6 +74,10 @@ describe('gateDecision', () => {
     ['adviser page, existing adviser not acknowledged → privacy', me({ role: 'adviser', privacyAcked: false }), 'staff', { kind: 'redirect', to: '/privacy/' }],
     ['privacy page, acknowledged → onboarding', me({ onboarded: false }), 'privacy', { kind: 'redirect', to: '/onboarding/' }],
     ['router page (/), adviser → dashboard', me({ role: 'adviser' }), 'route', { kind: 'redirect', to: '/dashboard/' }],
+    ['event form, admin', me({ role: 'admin' }), 'event_editor', { kind: 'render' }],
+    ['event form, lead who creates events', me({ access: { staff: false, roles: [{ id: 1, name: 'Lead' }], canCreateEvents: true, eventTagIds: [3] } }), 'event_editor', { kind: 'render' }],
+    ['event form, member → 403', me(), 'event_editor', { kind: 'forbidden' }],
+    ['event form, signed out → login', { kind: 'signed_out' }, 'event_editor', { kind: 'redirect', to: '/login/' }],
   ];
   it.each(cases)('%s', (_label, state, req, expected) => {
     expect(gateDecision(state, req)).toEqual(expected);

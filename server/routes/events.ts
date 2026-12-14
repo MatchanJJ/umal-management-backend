@@ -24,7 +24,7 @@ import { ScoringWeights } from '../../shared/settings';
 import { manilaNow } from '../../shared/time';
 import { writeAssignments } from '../services/assignment-writer';
 import { auditStmt } from '../services/audit';
-import { canSee, eventCan, STAFF_POWERS, type Powers } from '../services/permissions';
+import { canSee, coversTags, eventCan, hasPowers, type Powers } from '../services/permissions';
 import { startSession } from './ai';
 import { loadCandidates } from '../services/candidate-loader';
 import { termForDate } from '../services/terms';
@@ -138,15 +138,28 @@ async function outsideLeadShifts(c: Context<AppEnv>, eventId: number, shiftIds: 
   return shift ? apiError(c, 403, 'FORBIDDEN', `Your role can't staff ${shift.label}`) : null;
 }
 
+/** The event for a write by this viewer: 404 when they can't see it, 403 when they can't edit it, 409 once it's final. */
+async function forEdit(c: Context<AppEnv>, id: number) {
+  const p = c.get('powers')!;
+  const e = await readEvent(c.env.DB, id, p);
+  const seen = e && canSee(p, e) ? e : undefined;
+  if (seen && !seen.can.edit) return { error: apiError(c, 403, 'FORBIDDEN', "Your role can't edit this event") };
+  const blocked = editable(c, seen);
+  return blocked ? { error: blocked } : { current: seen! };
+}
+/** TRD §5: a lead's event carries at least one tag, all from one of their roles. */
+const tagRule = (c: Context<AppEnv>, tagIds: number[]) =>
+  coversTags(c.get('powers')!, tagIds) ? null : apiError(c, 403, 'FORBIDDEN', "Pick at least one of your role's tags, and only those", { field: 'tagIds' });
+
 const conflict = (c: Context<AppEnv>) => apiError(c, 409, 'VERSION_CONFLICT', 'The event changed since you loaded it. Refresh and try again.');
 
 export const events = new Hono<AppEnv>()
   .get('/', ...withPowers, validate('query', EventListQuery), async (c) => {
     const q = c.req.valid('query');
     const p = c.get('powers')!;
-    // FR-14: members see published and completed events; leads also drafts they can staff (filtered by canSee below).
+    // FR-14: members see published and completed events; leads also the ones canSee allows (filtered below).
     const where = [
-      p.staff ? '1 = 1' : p.rules.length ? `status IN ('draft', 'published', 'completed')` : `status IN ('published', 'completed')`,
+      hasPowers(p) ? '1 = 1' : `status IN ('published', 'completed')`,
       q.status ? `status = ?1` : '?1 IS NULL',
       q.from ? `end_at >= ?2` : '?2 IS NULL',
       q.to ? `start_at <= ?3` : '?3 IS NULL',
@@ -155,7 +168,7 @@ export const events = new Hono<AppEnv>()
       q.from || q.to ? '?4 IS NOT NULL' : `(end_at >= ?4 OR term_id = (SELECT id FROM terms WHERE is_active = 1))`,
     ].join(' AND ');
     const items = (await readEvents(c.env.DB, where, [q.status ?? null, q.from ?? null, q.to ? `${q.to}T24:00` : null, manilaNow(), q.tag ?? null], p)).filter(
-      (e) => canSee(p, e) && (!q.manage || (e.status !== 'cancelled' && e.can.staffShiftIds.length > 0)),
+      (e) => canSee(p, e) && (!q.manage || (e.status !== 'cancelled' && (e.can.edit || e.can.staffShiftIds.length > 0))),
     );
     return c.json({ items, total: items.length });
   })
@@ -167,8 +180,10 @@ export const events = new Hono<AppEnv>()
     return c.json(e);
   })
 
-  .post('/', ...requireStaff, validate('json', EventInput), async (c) => {
+  .post('/', ...requireLead, validate('json', EventInput), async (c) => {
     const input = c.req.valid('json');
+    const denied = tagRule(c, input.tagIds);
+    if (denied) return denied;
     const shifts: NewShift[] = input.shifts ?? [
       { label: 'Main', startAt: input.startAt!, endAt: input.endAt!, requiredVolunteers: input.requiredVolunteers!, teamId: input.teamId! },
     ];
@@ -193,17 +208,19 @@ export const events = new Hono<AppEnv>()
       ).bind(actor, JSON.stringify({ title: input.title, shifts: shifts.length }), now),
     ]);
     const id = (created.results as { id: number }[])[0].id;
-    return c.json(await readEvent(D, id, STAFF_POWERS), 201);
+    return c.json(await readEvent(D, id, c.get('powers')!), 201);
   })
 
-  .patch('/:id', ...requireStaff, validate('param', IdParam), validate('json', EventPatch), async (c) => {
+  .patch('/:id', ...requireLead, validate('param', IdParam), validate('json', EventPatch), async (c) => {
     const { id } = c.req.valid('param');
     const p = c.req.valid('json');
     const D = c.env.DB;
-    const current = await readEvent(D, id, STAFF_POWERS);
-    const blocked = editable(c, current);
-    if (blocked) return blocked;
+    const target = await forEdit(c, id);
+    if ('error' in target) return target.error;
+    const { current } = target;
     if (current.version !== p.expectedVersion) return conflict(c);
+    const badTags = p.tagIds && tagRule(c, p.tagIds);
+    if (badTags) return badTags;
 
     const actor = c.get('member')!.id;
     const now = new Date().toISOString();
@@ -278,17 +295,17 @@ export const events = new Hono<AppEnv>()
       }),
     );
     if (!(await guardedBatch(D, id, p.expectedVersion, writes))) return conflict(c);
-    return c.json(await readEvent(D, id, STAFF_POWERS));
+    return c.json(await readEvent(D, id, c.get('powers')!));
   })
 
   // FR-13a daily helper: replaces the (unstaffed) shifts with one shift per day, "Day 1…n".
-  .post('/:id/shifts/daily', ...requireStaff, validate('param', IdParam), validate('json', DailyShiftsInput), async (c) => {
+  .post('/:id/shifts/daily', ...requireLead, validate('param', IdParam), validate('json', DailyShiftsInput), async (c) => {
     const { id } = c.req.valid('param');
     const d = c.req.valid('json');
     const D = c.env.DB;
-    const current = await readEvent(D, id, STAFF_POWERS);
-    const blocked = editable(c, current);
-    if (blocked) return blocked;
+    const target = await forEdit(c, id);
+    if ('error' in target) return target.error;
+    const { current } = target;
     if (current.version !== d.expectedVersion) return conflict(c);
     const staffed = current.shifts.find((s) => s.activeCount > 0);
     if (staffed) return apiError(c, 409, 'SHIFT_HAS_ASSIGNMENTS', `Cancel the volunteers on "${staffed.label}" first`, { shiftId: staffed.id });
@@ -317,17 +334,16 @@ export const events = new Hono<AppEnv>()
       }),
     ];
     if (!(await guardedBatch(D, id, d.expectedVersion, writes))) return conflict(c);
-    return c.json(await readEvent(D, id, STAFF_POWERS));
+    return c.json(await readEvent(D, id, c.get('powers')!));
   })
 
   // Cancel (any non-final state): all active assignments are cancelled with the reason (App Flow §5).
-  .post('/:id/cancel', ...requireStaff, validate('param', IdParam), validate('json', CancelEventInput), async (c) => {
+  .post('/:id/cancel', ...requireLead, validate('param', IdParam), validate('json', CancelEventInput), async (c) => {
     const { id } = c.req.valid('param');
     const { reason, expectedVersion } = c.req.valid('json');
     const D = c.env.DB;
-    const current = await readEvent(D, id, STAFF_POWERS);
-    const blocked = editable(c, current);
-    if (blocked) return blocked;
+    const target = await forEdit(c, id);
+    if ('error' in target) return target.error;
     const actor = c.get('member')!.id;
     const now = new Date().toISOString();
     const ok = await guardedBatch(D, id, expectedVersion, [
@@ -338,16 +354,16 @@ export const events = new Hono<AppEnv>()
       auditStmt(D, actor, 'event.cancel', 'event', id, { reason }),
     ]);
     if (!ok) return conflict(c);
-    return c.json(await readEvent(D, id, STAFF_POWERS));
+    return c.json(await readEvent(D, id, c.get('powers')!));
   })
 
   // Roster grouped by shift + version (TRD §6). Full details on shifts the viewer can staff, names only on the rest.
-  // Members: published events only; leads also any event they can see and staff.
+  // Members: published events only; leads also any event they can see and staff or edit.
   .get('/:id/roster', ...withPowers, validate('param', IdParam), async (c) => {
     const id = c.req.valid('param').id;
     const p = c.get('powers')!;
     const e = await readEvent(c.env.DB, id, p);
-    if (!e || !canSee(p, e) || (e.status !== 'published' && !e.can.staffShiftIds.length)) return apiError(c, 404, 'NOT_FOUND', 'Event not found');
+    if (!e || !canSee(p, e) || (e.status !== 'published' && !e.can.staffShiftIds.length && !e.can.edit)) return apiError(c, 404, 'NOT_FOUND', 'Event not found');
     const rows = (
       await c.env.DB.prepare(
         `SELECT a.id, a.shift_id AS shiftId, a.member_id AS memberId, a.status, a.source, a.conflict_override AS conflictOverride,

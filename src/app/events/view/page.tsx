@@ -97,8 +97,8 @@ function View({ staff }: { staff: boolean }) {
   if (isLoading || !event) return <Skeleton className="h-96" />;
 
   const { can } = event;
-  // Leads get the roster tabs on events with a shift their role can staff.
-  const manage = staff || can.staffShiftIds.length > 0;
+  // Leads get the roster tabs on events they can edit or have a shift they can staff.
+  const manage = staff || can.edit || can.staffShiftIds.length > 0;
   const editable = event.status === 'draft' || event.status === 'published';
   const filled = event.shifts.reduce((n, s) => n + s.activeCount, 0);
   const required = event.shifts.reduce((n, s) => n + s.requiredVolunteers, 0);

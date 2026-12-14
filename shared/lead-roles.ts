@@ -44,5 +44,8 @@ export type LeadRoleDTO = LeadRoleRef & {
   memberCount: number; // active members
 };
 
-/** What a signed-in person may do beyond their own things (in GET /api/me). Lead powers come from active roles only. */
-export type Access = { staff: boolean; roles: LeadRoleRef[]; canCreateEvents: boolean };
+/**
+ * What a signed-in person may do beyond their own things (in GET /api/me). Lead powers come from active roles only.
+ * `eventTagIds`: tags their roles may create and edit events with (staff: empty, they may use every tag).
+ */
+export type Access = { staff: boolean; roles: LeadRoleRef[]; canCreateEvents: boolean; eventTagIds: number[] };
