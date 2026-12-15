@@ -52,6 +52,19 @@ Monthly cost: ₱0 (free tiers). If something starts asking for payment, read §
 | `BOOTSTRAP_ADVISER_EMAIL` | This email always gets in as staff, even if every other adviser is locked out. Keep it pointed at a current adviser. It never grants admin: only an existing admin can make someone an admin (**Members**, then their profile, then **Make admin**). |
 | `GEMINI_API_KEY` | AssignAI primary |
 | `GROQ_API_KEY` | AssignAI fallback |
+| `RESEND_API_KEY` | Assignment emails (§2.1). Leave unset and no email is sent. |
+| `EMAIL_FROM` | Sender of those emails, e.g. `UMAL <no-reply@your-domain>`. Must be on the domain verified in Resend. Set it as a variable, not a secret, in the same place. |
+
+### 2.1 Switching on assignment emails
+
+Members get an email with a calendar file when they're assigned to a published event, when a draft they're on is published, and when their assignment or the event is cancelled. Nothing is sent for drafts. Until both values below exist, the app works the same and sends nothing.
+
+1. Buy the domain (or get `umal.umindanao.edu.ph` from UM IT) and add it in **Resend → Domains**. Add the DNS records Resend shows and wait until it says *Verified*.
+2. **Resend → API Keys → Create**, with *Sending access* for that domain only.
+3. In Cloudflare (Production, and Preview if you want to test there) add `RESEND_API_KEY` as a secret and `EMAIL_FROM` as a variable, then redeploy (§3).
+4. Test: publish an event with yourself on it, and check the email and that the file adds the shift to your calendar.
+
+Limits on Resend's free plan: 100 emails a day and 3,000 a month, about 2 a second. The app sends one at a time; a big event (40+ people) takes about half a minute, and an email that fails is only logged (Cloudflare → Pages → Functions → logs). Fill in §0 for the Resend account and the domain.
 
 Plain (non-secret) values such as `GOOGLE_CLIENT_ID` and `BETTER_AUTH_URL` live in `wrangler.toml` under `[env.preview.vars]` and `[env.production.vars]`. The dashboard ignores plain-text variables while `wrangler.toml` exists, so change them in the file and merge.
 

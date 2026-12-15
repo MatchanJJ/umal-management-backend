@@ -7,6 +7,7 @@ import { apiError } from '../errors';
 import { requireLead, requireStaff } from '../middleware/auth';
 import { cancelAssignment } from '../services/assignment-writer';
 import { auditStmt } from '../services/audit';
+import { notify } from '../services/email';
 import { eventCan } from '../services/permissions';
 import { validate } from '../validate';
 
@@ -37,6 +38,7 @@ export const assignments = new Hono<AppEnv>().post(
     }
     const r = await cancelAssignment(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, c.req.valid('json').reason);
     if (!r.ok) return apiError(c, r.status, r.code, r.message, r.details);
+    await notify(c, 'cancelled', [c.req.valid('param').id]);
     return c.json({ ok: true });
   },
 )

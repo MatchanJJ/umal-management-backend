@@ -153,6 +153,8 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 
 ## 6. API
 
+**Assignment emails** (`server/services/email.ts`): members get an email with a calendar file (`.ics`, same UID per assignment, so a cancellation removes the entry) when they're assigned to a published event, when a draft they're on is published, and when their assignment or a published event is cancelled. Who to email is read before the response, and sending happens after it (`waitUntil`), one at a time for Resend's rate limit. A failed email is logged and never fails the request. Off unless `RESEND_API_KEY` and `EMAIL_FROM` are set; local and test runs log instead (runbook §2.1).
+
 **Conventions**
 - JSON over REST under `/api`.
 - Errors use the shape `{ error: { code: string, message: string, details?: unknown } }`.
@@ -185,8 +187,8 @@ Access levels: `member`, `adviser` and `admin`. Adviser and admin are both **sta
 | `POST /api/events/:id/shifts/daily` `{ fromDate, toDate, startTime, endTime, requiredVolunteers, teamId }` | adviser, lead (§5 editing rule) | Helper: replaces the default shift with one shift per day, labelled `Day 1…n` (e.g. a summit 08:00–17:00 × 3 days) |
 | `GET /api/events/:id/roster` | any (members: published only) | Assignments grouped by shift + statuses + `version`. Full details only on shifts in the viewer's `can.staffShiftIds`, names only elsewhere |
 | `GET /api/events/:id/candidates?shiftId&search` | adviser, lead (their shifts) | Active members of the shift's team with `Eligibility` for that shift (manual add). With `search`, other teams' members match too, marked `NOT_ON_TEAM` (staff only: leads only ever get the shift team's members). |
-| `POST /api/events/:id/assignments` | adviser, lead (their shifts) | Create assignments across one or more shifts (see §8.5). AI approvals need the caller's own open session (404 otherwise) |
-| `POST /api/assignments/:id/cancel` `{ reason }` | adviser, lead (their shifts, no pending "can't make it" request) | Soft remove |
+| `POST /api/events/:id/assignments` | adviser, lead (their shifts) | Create assignments across one or more shifts (see §8.5). AI approvals need the caller's own open session (404 otherwise). Emails each member with a calendar file when the event is published |
+| `POST /api/assignments/:id/cancel` `{ reason }` | adviser, lead (their shifts, no pending "can't make it" request) | Soft remove. Emails the member a calendar cancellation when the event is published |
 | `PUT /api/events/:id/attendance` `{ entries: [{ assignmentId, status }] }` | adviser, lead (their shifts, with Mark attendance) | Mark attendance (each entry only after its shift's `end_at`) |
 | `POST /api/events/:id/ai-sessions` | adviser, lead (their AssignAI shifts; 403 without any) | Start or resume the open session for this event+user. A lead's scope only holds their AssignAI shifts |
 | `GET /api/ai-sessions/:id` | owner | Session with turns; shifts the owner can no longer use AssignAI on drop out of the scope |
