@@ -27,6 +27,7 @@ import { auditStmt } from '../services/audit';
 import { canSee, coversTags, eventCan, hasPowers, type Powers } from '../services/permissions';
 import { startSession } from './ai';
 import { loadCandidates } from '../services/candidate-loader';
+import { notify } from '../services/email';
 import { termForDate } from '../services/terms';
 import { guardedBatch } from '../services/write-guard';
 import { validate } from '../validate';
@@ -295,7 +296,13 @@ export const events = new Hono<AppEnv>()
       }),
     );
     if (!(await guardedBatch(D, id, p.expectedVersion, writes))) return conflict(c);
-    return c.json(await readEvent(D, id, c.get('powers')!));
+    const after = await readEvent(D, id, c.get('powers')!);
+    // Publishing tells the people already on it (they couldn't see the draft).
+    if (status === 'published' && current.status !== 'published') {
+      const ids = (await D.prepare(`SELECT id FROM assignments WHERE event_id = ?1 AND status = 'assigned'`).bind(id).all<{ id: number }>()).results;
+      await notify(c, 'assigned', ids.map((r) => r.id));
+    }
+    return c.json(after);
   })
 
   // FR-13a daily helper: replaces the (unstaffed) shifts with one shift per day, "Day 1…n".
@@ -349,11 +356,12 @@ export const events = new Hono<AppEnv>()
     const ok = await guardedBatch(D, id, expectedVersion, [
       D.prepare(`UPDATE events SET status = 'cancelled', cancel_reason = ?2 WHERE id = ?1`).bind(id, reason),
       D.prepare(
-        `UPDATE assignments SET status = 'cancelled', cancelled_by = ?2, cancelled_at = ?3, cancel_reason = ?4 WHERE event_id = ?1 AND status <> 'cancelled'`,
+        `UPDATE assignments SET status = 'cancelled', cancelled_by = ?2, cancelled_at = ?3, cancel_reason = ?4 WHERE event_id = ?1 AND status <> 'cancelled' RETURNING id`,
       ).bind(id, actor, now, `Event cancelled: ${reason}`),
       auditStmt(D, actor, 'event.cancel', 'event', id, { reason }),
     ]);
     if (!ok) return conflict(c);
+    if (target.current.status === 'published') await notify(c, 'cancelled', (ok[1].results as { id: number }[]).map((r) => r.id));
     return c.json(await readEvent(D, id, c.get('powers')!));
   })
 
@@ -415,6 +423,7 @@ export const events = new Hono<AppEnv>()
     if (denied) return denied;
     const r = await writeAssignments(getDb(c.env), c.get('member')!.id, c.req.valid('param').id, c.req.valid('json'));
     if (!r.ok) return apiError(c, r.status, r.code, r.message, r.details);
+    await notify(c, 'assigned', r.created.map((a) => a.id));
     return c.json({ created: r.created, version: r.version }, 201);
   })
 

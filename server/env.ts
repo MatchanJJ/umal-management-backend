@@ -14,6 +14,9 @@ export type Env = {
   /** 'fake' selects the deterministic e2e provider (honoured only when ENV is local/test). */
   AI_PROVIDER?: string;
   BOOTSTRAP_ADVISER_EMAIL: string;
+  /** Both set → assignment emails go out through Resend (runbook §2). */
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
   ENV: 'local' | 'test' | 'preview' | 'production';
 };
 
@@ -33,8 +36,8 @@ export type MemberCtx = {
 /** The signed-in Better Auth user, set by `requireSession`. */
 export type AuthUser = { id: string; email: string; name: string; image: string | null };
 
-/** Variables set by middleware. `aiProviders` is only ever set by tests (dependency injection); prod uses env keys. */
+/** Variables set by middleware. `aiProviders` and `mailer` are only ever set by tests (dependency injection); prod uses env keys. */
 export type AppEnv = {
   Bindings: Env;
-  Variables: { member?: MemberCtx; authUser?: AuthUser; powers?: import('./services/permissions').Powers; aiProviders?: import('./ai/interpret').Provider[] };
+  Variables: { member?: MemberCtx; authUser?: AuthUser; powers?: import('./services/permissions').Powers; aiProviders?: import('./ai/interpret').Provider[]; mailer?: import('./services/email').Mailer };
 };

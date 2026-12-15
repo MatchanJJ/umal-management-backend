@@ -23,7 +23,7 @@ const SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: 'Who sees it',
-    body: 'UMAL advisers. Other members do not see your profile or schedule. The AssignAI assistant never receives your name, email, student number or other personal details; it only sees the adviser’s request and event times.',
+    body: 'UMAL advisers, and members an adviser makes a lead (for example a Production Lead), who see the names and emails of people on the shifts they staff and whether they are free. Other members do not see your profile or schedule. Emails about your shifts are sent through Resend, an email service, which receives your name, email and the shift details. The AssignAI assistant never receives your name, email, student number or other personal details; it only sees the adviser’s request and event times.',
   },
   {
     title: 'How long we keep it',
